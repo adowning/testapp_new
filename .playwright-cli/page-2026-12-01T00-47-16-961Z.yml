@@ -1,0 +1,14 @@
+- generic [ref=e4]:
+  - heading "RGS test client" [level=1] [ref=e5]
+  - paragraph [ref=e6]:
+    - text: Demo user is prefilled —
+    - code [ref=e7]: demo
+    - text: /
+    - code [ref=e8]: changeme
+  - generic [ref=e9]:
+    - generic [ref=e10]: Username
+    - textbox "Username" [ref=e11]: demo
+  - generic [ref=e12]:
+    - generic [ref=e13]: Password
+    - textbox "Password" [ref=e14]: changeme
+  - button "Sign in" [ref=e15] [cursor=pointer]

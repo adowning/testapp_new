@@ -1,0 +1,7 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": "{\"classname\":\"tk.ServerResponse\",\"requestid\":\"1\",\"serviceresponses\":[{\"classname\":\"tk.gs.rs.e.GameServiceErrorResponse\",\"requesttype\":\"gs.newgameround\",\"serviceid\":\"gameservice\",\"error\":{\"classname\":\"tk.d.ErrorData\",\"code\":0,\"message\":\"1795711427051252916\"}}]}"
+}

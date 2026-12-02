@@ -1,0 +1,8 @@
+{
+  "method": "POST",
+  "url": "https://forfun.thunderkick.com/monolith?urid=1795605763157-0.2017268866951668-0.8127689083060274",
+  "headers": {
+    "content-type": "application/x-www-form-urlencoded; charset=UTF-8"
+  },
+  "body": "{\"requestid\":2,\"classname\":\"tk.ServerRequest\",\"operatorid\":\"2\",\"servicerequests\":[{\"accountid\":\"FPA-1795605731934020004\",\"accounttype\":\"FREE\",\"clientversion\":\"1.38.5\",\"currencyiso\":\"EUR\",\"clienttype\":3,\"freeroundid\":null,\"distributionchannel\":\"WEB\",\"gameid\":\"tk-s1-g29\",\"gamesessionid\":\"FGS-1795605731934020002\",\"operatorid\":\"2\",\"playerid\":\"FPI-1795605731934020001\",\"playersessionid\":\"FPS-1795605731934020003\",\"serviceid\":\"gameservice\",\"requesttype\":\"gs.newgameround\",\"classname\":\"tk.gs.rq.NewGameRoundRequest\",\"symbolsbeforeactionfinal\":[],\"symbolsbeforeactioninitial\":[],\"gamerequests\":[{\"classname\":\"tk.g.slots.s1.rq.S1Request\",\"requesttype\":\"spin\",\"data\":{\"bet\":{\"value\":{\"amount\":1,\"currencyiso\":\"EUR\",\"classname\":\"tk.d.finance.Money\"},\"id\":\"ante\",\"classname\":\"tk.d.finance.Bet\"}}}],\"gameinstanceid\":\"tk-s1-g29-720ae1c9-4729-40a8-8db9-02c822726ff5\",\"regulator\":\"DOTCOM\"}]}"
+}

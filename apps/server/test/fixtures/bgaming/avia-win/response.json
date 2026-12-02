@@ -1,0 +1,7 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": "{\"api_version\":\"2\",\"outcome\":{\"screen\":null,\"special_symbols\":null,\"bet\":20,\"win\":7,\"wins\":[],\"storage\":{\"seed\":978503894}},\"balance\":{\"game\":7,\"wallet\":99980},\"flow\":{\"round_id\":18562486212,\"last_action_id\":\"18562486212_1\",\"state\":\"closed\",\"command\":\"spin\",\"available_actions\":[\"init\",\"spin\"]}}"
+}

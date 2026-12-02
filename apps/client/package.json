@@ -1,0 +1,25 @@
+{
+  "name": "@rgs/client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@rgs/engine": "workspace:*",
+    "@rgs/server": "workspace:*",
+    "@rgs/shared": "workspace:*",
+    "hono": "^4.13.23",
+    "vue": "3.6.0-rc.17"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.11",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.14",
+    "vue-tsc": "3.3.14"
+  }
+}

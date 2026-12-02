@@ -1,0 +1,36 @@
+- generic [ref=e16]:
+  - banner [ref=e17]:
+    - generic [ref=e18]:
+      - generic [ref=e19]: demo
+      - generic [ref=e20]: EUR
+    - generic [ref=e21]:
+      - generic [ref=e22]: Balance
+      - generic [ref=e23]: 5000.00 EUR
+    - generic [ref=e24]:
+      - generic [ref=e25]: Level 1
+      - generic [ref=e27]: 0 / 100 XP
+    - button "Sign out" [ref=e28] [cursor=pointer]
+  - main [ref=e29]:
+    - paragraph [ref=e54]: "{\"error\":\"unauthorized\"}"
+    - generic [ref=e31]:
+      - heading "Games" [level=2] [ref=e32]
+      - generic [ref=e33]:
+        - button "Esqueleto Explosivo Thunderkick · thunderkick tk-esqueleto-a" [active] [ref=e34] [cursor=pointer]:
+          - generic [ref=e35]: Esqueleto Explosivo
+          - generic [ref=e36]: Thunderkick · thunderkick
+          - generic [ref=e37]: tk-esqueleto-a
+        - button "Pink Elephants 2 Thunderkick · thunderkick tk-s1-g29" [ref=e38] [cursor=pointer]:
+          - generic [ref=e39]: Pink Elephants 2
+          - generic [ref=e40]: Thunderkick · thunderkick
+          - generic [ref=e41]: tk-s1-g29
+        - button "1429 Uncharted Seas Thunderkick · thunderkick tk-uncharted" [ref=e42] [cursor=pointer]:
+          - generic [ref=e43]: 1429 Uncharted Seas
+          - generic [ref=e44]: Thunderkick · thunderkick
+          - generic [ref=e45]: tk-uncharted
+    - generic [ref=e47]:
+      - generic [ref=e48]:
+        - heading "Progression" [level=2] [ref=e49]
+        - paragraph [ref=e50]: No rounds yet.
+      - generic [ref=e51]:
+        - heading "History" [level=2] [ref=e52]
+        - paragraph [ref=e53]: No rounds yet — spin something.

@@ -1,0 +1,7 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": "{\"api_version\":\"2\",\"options\":{\"available_bets\":[20,40,60,80,100,120,140,160,200,300,400,500,700,960,1000,1200,1500,1600],\"default_bet\":20,\"paytable\":{\"0\":[200,500,1000],\"1\":[50,200,500],\"2\":[40,100,300],\"3\":[30,40,240],\"4\":[20,30,200],\"5\":[16,24,160],\"6\":[10,20,100],\"7\":[8,18,80],\"8\":[5,15,40]},\"paytable_levels\":{\"1\":[8,9],\"2\":[10,11],\"3\":[12,30]},\"special_symbols\":[{\"kind\":\"scatter\",\"symbol\":\"9\"}],\"special_paytable\":{\"[:scatter, \\\"9\\\"]\":{\"4\":3,\"5\":5,\"6\":100}},\"layout\":{\"reels\":6,\"rows\":5},\"currency\":{\"code\":\"FUN\",\"symbol\":\"FUN\",\"subunits\":100,\"exponent\":2},\"screen\":[[\"2\",\"5\",\"5\",\"8\",\"8\"],[\"6\",\"6\",\"5\",\"5\",\"2\"],[\"6\",\"6\",\"5\",\"5\",\"3\"],[\"0\",\"0\",\"2\",\"2\",\"3\"],[\"3\",\"3\",\"2\",\"2\",\"4\"],[\"7\",\"3\",\"3\",\"4\",\"4\"]],\"feature_options\":{\"feature_multipliers\":{\"freespin_chance\":125,\"freespin_buy\":10000},\"disabled_features\":[]},\"digit_options\":{\"paytable\":2,\"balance\":2}},\"balance\":{\"game\":0,\"wallet\":100000},\"flow\":{\"round_id\":null,\"last_action_id\":null,\"state\":\"ready\",\"command\":\"init\",\"available_actions\":[\"init\",\"spin\"]}}"
+}

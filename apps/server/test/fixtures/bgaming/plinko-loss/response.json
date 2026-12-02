@@ -1,0 +1,7 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": "{\"bets\":{\"bet\":100,\"risk_level\":\"low\",\"rows\":8},\"game\":{\"outcome\":[1,1,1,0,0,0,1,0],\"state\":\"closed\",\"action\":\"play\"},\"result\":50,\"balance\":99950,\"extra_data\":{\"provable_data\":[{\"hash\":\"e4c24498b13ff7665b2780739e0df41151441e7a6b1a7d98c8261ea1c0a41eb2\"},{\"hash\":\"fa6e90d3ff1ef02aee64d36c152f0a49cb0141dffce4a37481fb7dc0b78d38da\",\"secret\":\"{\\\"outcome\\\":[1,1,1,0,0,0,1,0,1,0,1,1,1,1,0,1,0,0,0,1,0,0,1,1,0,1,1,0,0,1,0,1],\\\"game\\\":\\\"Plinko\\\",\\\"secret\\\":\\\"5790f17965e7ebf3198e6c38ac6d47e8\\\"}\",\"client_seed\":\"0\",\"result\":\"[1,1,1,0,0,0,1,0,1,0,1,1,1,1,0,1,0,0,0,1,0,0,1,1,0,1,1,0,0,1,0,1]\"}]},\"available_commands\":[\"init\",\"play\"]}"
+}

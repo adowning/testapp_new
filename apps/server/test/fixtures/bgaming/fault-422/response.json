@@ -1,0 +1,7 @@
+{
+  "status": 422,
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": "{\"errors\":[{\"code\":203,\"desc\":\"invalid_options\"}]}"
+}

@@ -1,0 +1,9 @@
+{
+  "method": "POST",
+  "url": "https://forfun.thunderkick.com/monolith?urid=1795605683529-0.19597557655370845-0.3692209538961272",
+  "headers": {
+    "content-type": "application/x-www-form-urlencoded; charset=UTF-8"
+  },
+  "body": "{\"requestid\":0,\"classname\":\"tk.ServerRequest\",\"operatorid\":\"2\",\"servicerequests\":[{\"accountid\":\"FPA-1795605667873010004\",\"accounttype\":\"FREE\",\"clientversion\":\"2.49.6\",\"currencyiso\":\"EUR\",\"clienttype\":3,\"freeroundid\":null,\"distributionchannel\":\"WEB\",\"gameid\":\"tk-esqueleto-a\",\"gamesessionid\":\"FGS-1795605667873010002\",\"operatorid\":\"2\",\"playerid\":\"FPI-1795605667873010001\",\"playersessionid\":\"FPS-1795605667873010003\",\"serviceid\":\"gameservice\",\"requesttype\":\"gs.newgameround\",\"classname\":\"tk.gs.rq.NewGameRoundRequest\",\"symbolsbeforeactionfinal\":[],\"symbolsbeforeactioninitial\":[],\"gamerequests\":[{\"bets\":[{\"value\":{\"amount\":1,\"currencyiso\":\"EUR\",\"classname\":\"tk.d.finance.Money\"},\"id\":\"ante\",\"classname\":\"tk.d.finance.Bet\"}],\"requesttype\":\"main.spin\",\"classname\":\"tk.g.slots.vanilla.rq.SpinRequest\",\"regulator\":\"DOTCOM\"}],\"gameinstanceid\":\"tk-esqueleto-a-75b988c7-086f-462a-ab81-4991b480c760\",\"regulator\":\"DOTCOM\"}]}",
+  "_note": "paired with vanilla-loss request (probe logged responses only); stake path identical"
+}

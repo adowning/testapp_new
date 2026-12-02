@@ -1,0 +1,8 @@
+{
+  "method": "POST",
+  "url": "https://forfun.thunderkick.com/monolith?urid=1795605712867-0.2974309663551703-0.5155722793525424",
+  "headers": {
+    "content-type": "application/x-www-form-urlencoded; charset=UTF-8"
+  },
+  "body": "{\"requestid\":6,\"classname\":\"tk.ServerRequest\",\"operatorid\":\"2\",\"servicerequests\":[{\"currencyiso\":\"EUR\",\"gameid\":\"tk-esqueleto-a\",\"gamesessionid\":\"FGS-1795605667873010002\",\"gameroundid\":\"1795605707228010001\",\"playerid\":\"FPI-1795605667873010001\",\"playersessionid\":\"FPS-1795605667873010003\",\"serviceid\":\"gameservice\",\"requesttype\":\"gs.continuegameround\",\"classname\":\"tk.gs.rq.ContinueGameRoundRequest\",\"gamerequests\":[{\"classname\":\"tk.g.slots.vanilla.rq.RespinRequest\",\"regulator\":\"DOTCOM\",\"requesttype\":\"main.respin\"}],\"gameinstanceid\":\"tk-esqueleto-a-75b988c7-086f-462a-ab81-4991b480c760\"}]}"
+}

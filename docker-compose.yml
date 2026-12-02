@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rgs
+      POSTGRES_PASSWORD: rgs
+      POSTGRES_DB: rgs
+    ports:
+      - "5432:5432"
+    volumes:
+      - rgs-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rgs"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+
+volumes:
+  rgs-pg: {}

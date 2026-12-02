@@ -1,0 +1,29 @@
+{
+  "name": "rgs-proxy",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run --filter '*' dev",
+    "dev:server": "bun run --filter ./apps/server dev",
+    "dev:client": "bun run --filter ./apps/client dev",
+    "build": "bun run --filter '*' build",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test ./apps ./packages",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose stop postgres",
+    "clean": "rm -rf node_modules apps/*/dist apps/*/build packages/*/dist packages/*/build packages/*/dist coverage *.tsbuildinfo apps/*/*.tsbuildinfo packages/*/*.tsbuildinfo"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "bun": ">=1.4.4"
+  },
+  "dependencies": {}
+}

@@ -1,0 +1,7 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": "{\"classname\":\"tk.ServerResponse\",\"requestid\":\"0\",\"serviceresponses\":[{\"classname\":\"tk.gs.rs.NewGameRoundResponse\",\"requesttype\":\"gs.newgameround\",\"serviceid\":\"gameservice\",\"gameresponses\":[{\"requesttype\":\"spin\",\"data\":{\"srd\":{\"sue\":{\"na\":\"spin\",\"go\":true,\"tbm\":0,\"twa\":0.00,\"ptbm\":0,\"ptwa\":0,\"pa\":\"spin\",\"bet\":1.00},\"isge\":{\"syms\":[7,9,8,3,8,10,6,11,9,11,6,8,2,8,11,11,10,10,8,8,2,10,10,11,9,5,6,2,7,7,10,1,8,5,11,13]},\"fsge\":{\"syms\":[7,9,8,3,8,10,6,11,9,11,6,8,2,8,11,11,10,10,8,8,2,10,10,11,9,5,6,2,7,7,10,1,8,5,11,13]}}}}],\"updatedaccountsafterbet\":[{\"classname\":\"tk.d.finance.Account\",\"id\":\"FPA-1795605731934020004\",\"type\":\"FREE\",\"balance\":4999.00,\"currencyiso\":\"EUR\",\"locked\":false,\"priority\":0}],\"updatedaccounts\":[{\"classname\":\"tk.d.finance.Account\",\"id\":\"FPA-1795605731934020004\",\"type\":\"FREE\",\"balance\":4999.00,\"currencyiso\":\"EUR\",\"locked\":false,\"priority\":0}],\"totalbalanceafterbet\":{\"amount\":4999.00,\"currency\":\"EUR\"},\"totalbalance\":{\"amount\":4999.00,\"currency\":\"EUR\"},\"gameover\":true,\"replayid\":\"c10e7b0507960efb224e1a6fe36d487ce5a27727217c06076da3bcb640de6d8cfc45e188b1796ba7f6dbf813fc6ce4e1\",\"gameroundid\":\"1795605753093020001\"}]}"
+}
