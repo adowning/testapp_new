@@ -11,6 +11,13 @@ export interface SocketLike {
 
 export interface Hub {
   broadcastBalance(userId: string, balanceMinor: number, details?: BalanceDetails): void;
+  /**
+   * An opener leg landed (stake known, win unknown, nothing settled): the
+   * wallet hasn't moved, but the client should show the stake as spent
+   * until the terminal leg settles. Lets multi-leg celebrations deduct
+   * upfront instead of holding the stale pre-spin balance to the very end.
+   */
+  broadcastStakeHold(userId: string, payload: StakeHoldDetails): void;
   broadcastProgression(
     userId: string,
     payload: { xp: number; level: number; leveledUp: boolean },
@@ -30,6 +37,10 @@ export interface BalanceDetails {
   roundId: string;
 }
 
+export interface StakeHoldDetails {
+  stakeMinor: number;
+  roundId: string;
+}
 export interface HubState extends Hub {
   add(userId: string, ws: SocketLike): void;
   remove(userId: string, ws: SocketLike): void;
@@ -79,6 +90,13 @@ export function createHub(): HubState {
           : {}),
       });
     },
+    broadcastStakeHold(userId: string, payload: StakeHoldDetails): void {
+      send(userId, {
+        type: "stake_hold",
+        stakeMinor: payload.stakeMinor,
+        roundId: payload.roundId,
+      });
+    },
     broadcastProgression(
       userId: string,
       payload: { xp: number; level: number; leveledUp: boolean },
@@ -92,6 +110,7 @@ export function createHub(): HubState {
 export function createNullHub(): Hub {
   return {
     broadcastBalance(): void {},
+    broadcastStakeHold(): void {},
     broadcastProgression(): void {},
   };
 }

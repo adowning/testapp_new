@@ -22,6 +22,7 @@ import {
   stageRoundFinish,
   stageRoundStart,
   stageShown,
+  stageStakeHold,
   stageTailMs,
   STAGE_RELEASE_TIMEOUT_MS,
   TK_BIG_WIN_EXTRA_MS,
@@ -108,7 +109,13 @@ function clearReleaseTimer(): void {
   }
 }
 
-/** An in-game round started (`pre_play` from the shell forwarder). */
+/** Arm the failsafe release (idempotent): a hold without a finish signal still converges. */
+function armReleaseTimer(): void {
+  if (releaseTimer !== null) return;
+  releaseTimer = setTimeout(releaseStage, STAGE_RELEASE_TIMEOUT_MS);
+}
+
+/** An in-game round started (`pre_play`/`roundstarted` from the shell). */
 export function roundStarted(): void {
   state.stage = stageRoundStart(state.stage);
   clearReleaseTimer();
@@ -214,6 +221,19 @@ function pushMinor(frame: Record<string, unknown>, key: string): number | null {
   return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
 }
 
+/**
+ * Fold a `stake_hold` push into the wallet view. Nothing settled (the wallet
+ * truth is untouched — no `loadMe` needed), but the opener named the stake,
+ * so the header shows it as spent until the terminal `balance_change`
+ * replaces the hold with the win staging. Bounds a hold whose round never
+ * reports back with the same release timeout as a started round.
+ */
+export function applyStakeHold(stakeMinor: number | null): void {
+  const before = state.stage.heldStake;
+  state.stage = stageStakeHold(state.stage, stakeMinor);
+  if (state.stage.heldStake !== before) armReleaseTimer();
+}
+
 /* ------------------------------------------------------- realtime refresh */
 
 /**
@@ -233,6 +253,8 @@ onNotificationFrame((frame: unknown) => {
     applyPushBalance(pushMinor(push, "balance"), pushMinor(push, "winMinor"), pushMinor(push, "stakeMinor"));
     void loadMe().catch(() => undefined);
     void loadHistory().catch(() => undefined);
+  } else if (type === "stake_hold") {
+    applyStakeHold(pushMinor(frame as Record<string, unknown>, "stakeMinor"));
   } else if (type === "progression") {
     void loadProgression().catch(() => undefined);
   }

@@ -110,6 +110,7 @@ function harnessFor(user: User, seedBalance = DEMO_START_BALANCE): Harness {
   const hub: Hub = {
     broadcastBalance: (userId, balance, details) =>
       balances.push({ userId, balance, ...(details ? { winMinor: details.winMinor, roundId: details.roundId } : {}) }),
+    broadcastStakeHold: () => undefined,
     broadcastProgression: (userId, p) => progressions.push({ userId, xp: p.xp }),
   };
   app.gateway = new Gateway({

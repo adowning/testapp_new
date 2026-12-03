@@ -133,6 +133,18 @@ export class Gateway {
         if (progressionFrame) {
           this.deps.hub.broadcastProgression(userId, progressionFrame);
         }
+      } else if (
+        !round.terminal && round.review !== true && round.stakeMinor > 0 &&
+        !settlement.duplicate
+      ) {
+        // Opener of a multi-leg round (stake known, win unknown, nothing
+        // settled): tell the client to show the stake as spent now. The
+        // terminal leg's `balance_change` replaces this hold with the win
+        // staging, so single-leg rounds (terminal at once) never need it.
+        this.deps.hub.broadcastStakeHold(userId, {
+          stakeMinor: round.stakeMinor,
+          roundId: round.roundId,
+        });
       }
 
       let patches: BalancePatch[] = [];

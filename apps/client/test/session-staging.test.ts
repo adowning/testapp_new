@@ -118,3 +118,30 @@ describe("big-win tail stretch", () => {
     expect(store.displayBalance.value).toBe(500_280);
   });
 });
+
+describe("opener stake hold", () => {
+  test("a stake_hold deducts upfront; the terminal push stages the win behind the celebration", () => {
+    store.roundStarted();
+    // Opener named a 100 stake, nothing settled: header shows B-S at once.
+    store.applyStakeHold(100);
+    expect(store.displayBalance.value).toBe(499_900);
+    // Terminal settles B-S+W: no jump — the win stages behind the tail.
+    store.applyPushBalance(500_160, 260, 100);
+    expect(store.displayBalance.value).toBe(499_900);
+    store.roundFinished();
+    expect(store.displayBalance.value).toBe(500_160);
+  });
+
+  test("a hold without any round signal still converges on the release timeout", () => {
+    store.applyStakeHold(100);
+    expect(store.displayBalance.value).toBe(499_900);
+    jest.advanceTimersByTime(pure.STAGE_RELEASE_TIMEOUT_MS);
+    expect(store.displayBalance.value).toBe(500_000);
+  });
+
+  test("a malformed hold leaves the header on truth", () => {
+    store.roundStarted();
+    store.applyStakeHold(null);
+    expect(store.displayBalance.value).toBe(500_000);
+  });
+});

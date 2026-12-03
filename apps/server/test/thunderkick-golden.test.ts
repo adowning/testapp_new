@@ -27,7 +27,7 @@ import {
 import { AuthService } from "../src/auth";
 import { createEngine } from "../src/engineAdapter";
 import { Gateway } from "../src/gateway";
-import { createNullHub } from "../src/hub";
+import { createNullHub, type Hub } from "../src/hub";
 import { createMemoryStores, DEMO_START_BALANCE, DEMO_USER_ID } from "../src/store";
 
 const FIX = join(import.meta.dir, "fixtures", "thunderkick");
@@ -150,6 +150,59 @@ describe("thunderkick goldens (harvested)", () => {
     expect(again.duplicate).toBe(true);
     expect(await stores.ledger.entries()).toBe(1);
     expect(await stores.ledger.balance(DEMO_USER_ID)).toBe(DEMO_START_BALANCE - 100 + 290);
+  });
+
+  test("chain through the gateway holds the stake at the opener, settles at the terminal", async () => {
+    const adapter = createThunderkickAdapter();
+    const legs = ["opener", "continue-1", "continue-2", "continue-3", "terminal"].map((n) =>
+      loadPair(`vanilla-chain/${n}`),
+    );
+    const queue = legs.map((l) => l.res);
+    const stores = createMemoryStores();
+    const auth = new AuthService(stores.authStore, stores.passwords, stores.ledger);
+    const user = (await auth.byId(DEMO_USER_ID))!;
+    const holds: { stakeMinor: number; roundId: string }[] = [];
+    const balances: { balance: number; winMinor?: number; stakeMinor?: number }[] = [];
+    const hub: Hub = {
+      broadcastBalance: (_userId, balance, details) => {
+        balances.push({ balance, winMinor: details?.winMinor, stakeMinor: details?.stakeMinor });
+      },
+      broadcastStakeHold: (_userId, payload) => {
+        holds.push({ ...payload });
+      },
+      broadcastProgression: () => undefined,
+    };
+    const gateway = new Gateway({
+      ledger: stores.ledger,
+      roundLog: stores.roundLog,
+      engine: createEngine(createMemoryProgressionStore()),
+      hub,
+      transportOverride: async (_req: UpstreamRequest) => queue.shift()!,
+    });
+
+    const rounds: (NormalizedRound | null | undefined)[] = [];
+    for (const leg of legs) {
+      const match = adapter.match(leg.req)!;
+      const out = await gateway.handle(leg.req, adapter, match, user.id);
+      rounds.push(out.round);
+    }
+    // One hold from the opener (stake known, nothing settled); the stake-free
+    // continuations stay silent; the terminal settles with the win details.
+    expect(holds.length).toBe(1);
+    expect(holds[0]?.stakeMinor).toBe(100);
+    expect(holds[0]?.roundId).toBe(rounds[rounds.length - 1]?.roundId);
+    expect(balances.length).toBe(1);
+    expect(balances[0]).toEqual({
+      balance: DEMO_START_BALANCE - 100 + 290,
+      winMinor: 290,
+      stakeMinor: 100,
+    });
+    // The error envelope (review, settles nothing) must not hold either.
+    const err = loadPair("error");
+    queue.push(err.res);
+    await gateway.handle(err.req, adapter, adapter.match(err.req)!, user.id);
+    expect(holds.length).toBe(1);
+    expect(balances.length).toBe(1);
   });
 
   test("terminal continuation response gains afterbet mirrors (instant in-game deduction)", async () => {

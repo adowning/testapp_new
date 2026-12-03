@@ -50,6 +50,24 @@ describe("hub", () => {
     expect(JSON.parse(frames[1]!)).toEqual({ type: "balance_change", balance: 5000 });
   });
 
+  it("scopes stake holds to the round's user", () => {
+    const hub = createHub();
+    const alice: string[] = [];
+    const bob: string[] = [];
+    hub.add("alice", socket(alice));
+    hub.add("bob", socket(bob));
+
+    hub.broadcastStakeHold("alice", { stakeMinor: 100, roundId: "r-1" });
+
+    expect(alice.length).toBe(1);
+    expect(bob.length).toBe(0);
+    expect(JSON.parse(alice[0]!)).toEqual({
+      type: "stake_hold",
+      stakeMinor: 100,
+      roundId: "r-1",
+    });
+  });
+
   it("isolates a dead socket so the others still get the frame", () => {
     const hub = createHub();
     const live: string[] = [];

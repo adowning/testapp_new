@@ -12,6 +12,7 @@ import {
   stageRoundFinish,
   stageRoundStart,
   stageShown,
+  stageStakeHold,
   stageTailMs,
   STAGE_RELEASE_TIMEOUT_MS,
   TK_BIG_WIN_EXTRA_MS,
@@ -126,6 +127,56 @@ describe("big-win tail", () => {
   test("a later small push replaces a big hold", () => {
     let s = stagePush(stageRoundStart(emptyStage()), 1000, 100);
     s = stagePush({ ...s }, 50, 100);
-    expect(s).toEqual({ inflight: 1, withheld: 50, big: false });
+    expect(s).toEqual({ inflight: 1, withheld: 50, big: false, heldStake: 0 });
+  });
+});
+
+describe("stake hold", () => {
+  test("an opener hold deducts the stake upfront, before anything settles", () => {
+    let s = stageRoundStart(emptyStage());
+    s = stageStakeHold(s, 100);
+    // Truth hasn't moved (nothing settled), but the header shows B-S.
+    expect(stageShown(500_000, s)).toBe(499_900);
+  });
+
+  test("the terminal push replaces the hold with the win staging", () => {
+    let s = stageStakeHold(stageRoundStart(emptyStage()), 100);
+    expect(stageShown(500_000, s)).toBe(499_900);
+    // Terminal settles B-S+W: withhold the win, keep showing B-S, no jump.
+    s = stagePush(s, 260, 100);
+    expect(stageShown(500_160, s)).toBe(499_900);
+    s = stageRoundFinish(s);
+    expect(stageShown(500_160, s)).toBe(500_160);
+  });
+
+  test("a losing terminal clears the hold and shows truth at once", () => {
+    let s = stageStakeHold(stageRoundStart(emptyStage()), 100);
+    s = stagePush(s, 0, 100);
+    expect(stageShown(499_900, s)).toBe(499_900);
+  });
+
+  test("a hold survives the round-started signal that follows it", () => {
+    // The server's hold can beat the shell's `roundstarted` postMessage.
+    let s = stageStakeHold(emptyStage(), 100);
+    s = stageRoundStart(s);
+    expect(stageShown(500_000, s)).toBe(499_900);
+  });
+
+  test("finish and release drop the hold; malformed holds are ignored", () => {
+    let s = stageStakeHold(stageRoundStart(emptyStage()), 100);
+    expect(stageShown(500_000, stageRoundFinish(s))).toBe(500_000);
+    s = stageStakeHold(stageRoundStart(emptyStage()), 100);
+    expect(stageShown(500_000, stageRelease(s))).toBe(500_000);
+    for (const bad of [null, 0, -100, 2.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(stageStakeHold(stageRoundStart(emptyStage()), bad)).toEqual(
+        stageRoundStart(emptyStage()),
+      );
+    }
+  });
+
+  test("shown never leads the truth, even with both holds stacked", () => {
+    // A terminal win push clears the opener hold (never double-counts it).
+    const s = stagePush(stageStakeHold(stageRoundStart(emptyStage()), 100), 2000, 100);
+    expect(stageShown(1000, s)).toBe(0);
   });
 });
