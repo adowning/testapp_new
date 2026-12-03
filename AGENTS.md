@@ -57,7 +57,7 @@ Every meaningful change requires a DOX pass before the task is done. Update the 
 ## TypeScript (project-wide)
 
 - Strict end-to-end. `strict: true`, `noUncheckedIndexedAccess: true`, `verbatimModuleSyntax: true`.
-- Member `tsconfig.json`s **extend** the root `tsconfig.json`; they add only per-package necessities and never restate or weaken the strictness flags.
+- Member `tsconfig.json`s **extend** the root `tsconfig.json`; they add only per-package necessities and never restate or weaken the strictness flags. The root config excludes `docs/` (frozen reference, including the example client's standalone `tsconfig.json`).
 - `bun run typecheck` must pass before any change is considered done.
 
 ## Money (project-wide invariant)
@@ -74,10 +74,12 @@ Every meaningful change requires a DOX pass before the task is done. Update the 
 | `apps/client`     | `@rgs/client` | Vue 3.6 Vapor-mode SPA                                          |
 
 - Cross-package imports use workspace package names (e.g. `import { ... } from '@rgs/shared'`), not deep relative paths.
+- Root-level files owned by this doc: `README.md`, `package.json`, `bun.lock`, `tsconfig.json` (strict base every member extends), `docker-compose.yml` (Postgres 16 behind `bun run db:up` / `db:down`), `bunfig.toml` (Bun run output config), `.env.example` (documented env template; real `.env` never committed), `.gitignore`.
+- Agent working artifacts tracked here (`.omp/` session plans, `.playwright-cli/` page snapshots) are owned by this doc as non-contract scratch — informative, never normative. The real `.env` is git-ignored and never committed.
 
 ## `docs/` is READ-ONLY (except DOX indexes)
 
-- `docs/` holds frozen upstream reference (Thunderkick API notes, two example server implementations, one example Vapor client). Never modify, move, or delete anything under `docs/` — except DOX `AGENTS.md` index files. See `docs/AGENTS.md`.
+- `docs/` holds frozen upstream reference (Thunderkick API notes, two example server/provider implementations, one example Vapor client). Never modify, move, or delete anything under `docs/` — except DOX `AGENTS.md` index files. See `docs/AGENTS.md` for the file-level inventory.
 
 ## Headed client testing (pointer)
 

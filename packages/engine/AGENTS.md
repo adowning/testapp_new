@@ -6,13 +6,13 @@
 
 ## Ownership
 
-- Owns `src/progression.ts` (XP curve, loyalty tiers), `src/systems.ts` (`EngineSystem`s), `src/store.ts`, `src/index.ts`.
+- Owns `src/index.ts` (re-exports), `src/progression.ts` (XP curve, level derivation, engine hook), `src/systems.ts` (`EngineSystem`s, loyalty), `src/store.ts` (`ProgressionStore` + memory store), `test/engine.test.ts`, plus `package.json` / `tsconfig.json`.
 
 ## Local Contracts
 
 - The engine consumes **normalized rounds only** — it must never see a provider-specific payload. Every spin is normalized into the common round shape before anything else touches it; terminal, posted, non-duplicate rounds are then passed to the engine.
 - A throwing system is isolated per round and can never break booking.
-- Stays browser-safe by importing only types from `@rgs/shared` — the client reuses the server's own XP curve and loyalty tiers at runtime (`apps/client/src/progression.ts` re-exports from here) for display only.
+- Stays browser-safe by importing only types from `@rgs/shared` — the client reuses the engine's XP curve and loyalty tiers at runtime (`apps/client/src/progression.ts` re-exports from here) for display only.
 
 ## Work Guidance
 

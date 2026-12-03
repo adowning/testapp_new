@@ -2,7 +2,7 @@
 
 ## Purpose
 
-- Upstream reference for provider and client work: Thunderkick API notes, two example server implementations, and the example Vue Vapor client. Read the relevant part before implementing anything provider- or client-related.
+- Upstream reference for provider and client work: Thunderkick API notes, two example server/provider implementations (a full provider adapter with golden-replay test, a thin oRPC server-edge slice), and the example Vue Vapor client. Read the relevant part before implementing anything provider- or client-related.
 
 ## Ownership
 
@@ -11,7 +11,12 @@
 ## Local Contracts
 
 - **Never modify, move, or delete anything under `docs/`** — except DOX `AGENTS.md` index files, which the agent keeps current. All other content is frozen upstream material.
-- Contents: `docs/thunderkick.md` (Thunderkick API notes), `docs/tk-some-version/` and `docs/tk-another-version/` (example server implementations), `docs/example_test_client/` (example Vue Vapor client, indexed by its own child AGENTS.md).
+- Contents:
+  - `docs/thunderkick.md` — Thunderkick API surface notes (launch/monolith flow, spin request/response shapes, win detection), verified live.
+  - `docs/tk-some-version/` — example Thunderkick provider adapter: `index.ts`, `match.ts`, `parse.ts`, `rewrite.ts`, `errors.ts`, plus `adapter.test.ts` (golden replay).
+  - `docs/tk-another-version/` — example server edge slice: `contract.ts` (oRPC contract), `router.ts` (routes), `thunderkick.ts` (server-settled spin).
+  - `docs/example_test_client/` — example Vue Vapor client, indexed by its own child AGENTS.md (that doc owns every file in the subtree).
+  - `docs/AGENTS.md` — this doc.
 
 ## Work Guidance
 
