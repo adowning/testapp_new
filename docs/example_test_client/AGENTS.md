@@ -1,12 +1,12 @@
-# client
+# docs/example_test_client — example Vue Vapor client (reference)
 
 ## Purpose
 
-- Vue Vapor devtest client: demo login, player bar, slot demos, notifications socket.
+- Example Vue Vapor devtest client: demo login, player bar, slot demos, notifications socket. Pattern source for `apps/client` — mirror these shapes before inventing new ones.
 
 ## Ownership
 
-- Client owner; devtest-only surface (not the shipped product client).
+- Reference only (frozen upstream example under read-only `docs/`). Client-pattern owner for consultation, not for execution in this repo's build/test/boot.
 
 ## Local Contracts
 
@@ -17,14 +17,13 @@
 
 ## Work Guidance
 
-- Run: `cd client && bun install && bun run dev` (or root `bun run dev` for server + client together).
-- API base override via `VITE_API_URL` (default `http://localhost:3000`).
-- Conventions live here until a `docs/standards/` surface exists; match existing SFC shape before adding patterns.
+- Read-only: copy patterns into `apps/client`; never wire imports from `docs/` into shipped code.
+- Run standalone only for pattern study: `cd docs/example_test_client && bun install && bun run dev` (API base override via `VITE_API_URL`, default `http://localhost:3000`).
+- Conventions from the shipped client (`apps/client/AGENTS.md`) win on conflict; this example predates them.
 
 ## Verification
 
-- `bun run build` (`vue-tsc --noEmit` + `vite build`) in `client/`.
-- `bun run typecheck` (`vue-tsc --noEmit`) in `client/`.
+- None in this repo's checks (`bun run test` / `typecheck` / `build` do not cover `docs/`). Its own `bun run build` (`vue-tsc --noEmit` + `vite build`) applies only when studying the example in isolation.
 
 ## Child DOX Index
 
