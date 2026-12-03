@@ -26,8 +26,8 @@ import { buildApp, type App } from "../src/app";
 import { buildGameRoutes } from "../src/gameRoutes";
 import { Gateway } from "../src/gateway";
 import type { Hub } from "../src/hub";
-import { stripPathToken } from "../src/index";
-import { createMemoryStores, DEMO_START_BALANCE, type User } from "../src/store";
+import { buildServer, stripPathToken } from "../src/index";
+import { createMemoryStores, DEMO_START_BALANCE, DEMO_USER_ID, type User } from "../src/store";
 import { forwardRaw } from "../src/transport";
 
 const enc = new TextEncoder();
@@ -37,6 +37,7 @@ const SESSION = "7";
 const TOKEN = "11111111-1111-4111-8111-111111111111";
 const API = `/api/BonanzaBillion/${SESSION}/${TOKEN}`;
 const PLINKO_API = `/api/Plinko/${SESSION}/${TOKEN}`;
+const AVIA_API = `/api/Aviamasters/${SESSION}/${TOKEN}`;
 
 function upstream(body: unknown, status = 200): UpstreamResponse {
   return {
@@ -87,7 +88,7 @@ interface Harness {
   routes: ReturnType<typeof buildGameRoutes>;
   sent: UpstreamRequest[];
   queue: UpstreamResponse[];
-  balances: Array<{ userId: string; balance: number }>;
+  balances: Array<{ userId: string; balance: number; winMinor?: number; roundId?: string }>;
   progressions: Array<{ userId: string; xp: number }>;
 }
 
@@ -107,7 +108,8 @@ function harnessFor(user: User, seedBalance = DEMO_START_BALANCE): Harness {
   const balances: Harness["balances"] = [];
   const progressions: Harness["progressions"] = [];
   const hub: Hub = {
-    broadcastBalance: (userId, balance) => balances.push({ userId, balance }),
+    broadcastBalance: (userId, balance, details) =>
+      balances.push({ userId, balance, ...(details ? { winMinor: details.winMinor, roundId: details.roundId } : {}) }),
     broadcastProgression: (userId, p) => progressions.push({ userId, xp: p.xp }),
   };
   app.gateway = new Gateway({
@@ -147,7 +149,7 @@ async function learnBinding(h: Harness, u: User, api = API, series = 555): Promi
   };
   h.queue.push(initRes());
   const result = await h.app.gateway.handle(init, adapter, adapter.match(init)!, u.id);
-  expect(result.round).toBeUndefined();
+  expect(result.round?.reason).toBe("balance.sync");
   expect(bgamingBindingFor(adapter, u.id)?.roundSeriesId).toBe(String(series));
 }
 
@@ -196,8 +198,10 @@ describe("bgaming REST path (stubbed network)", () => {
     const sentBody = JSON.parse(dec.decode(h.sent[h.sent.length - 1]!.body!));
     expect(sentBody.extra_data.round_series_id).toBe(555);
     expect(h.sent[h.sent.length - 1]!.headers["X-CSRF-Token"]).toBe(`csrf-${u.id}`);
-    // Per-user broadcast only.
-    expect(h.balances).toEqual([{ userId: u.id, balance: DEMO_START_BALANCE - 20 + 28 }]);
+    // Per-user broadcast only, carrying the round win for header staging.
+    expect(h.balances).toEqual([
+      { userId: u.id, balance: DEMO_START_BALANCE - 20 + 28, winMinor: 28, roundId: "9001" },
+    ]);
     expect(h.progressions.length).toBe(1);
     expect(h.progressions[0]!.userId).toBe(u.id);
   });
@@ -265,6 +269,7 @@ describe("bgaming REST path (stubbed network)", () => {
       body: JSON.stringify({ gameroundid: "whatever" }),
     });
     expect(cont.status).toBe(422);
+    expect(await cont.json()).toEqual({ error: 'continuations not modelled for provider "bgaming"' });
 
     const before = h.sent.length;
     const poor = await h.routes.request("/spin/BonanzaBillion", {
@@ -274,6 +279,33 @@ describe("bgaming REST path (stubbed network)", () => {
     });
     expect(poor.status).toBe(402);
     expect(h.sent.length).toBe(before);
+  });
+
+  test("aviamasters spins at its own default stake (50)", async () => {
+    const u = user("u-bg-rest-7");
+    const h = harnessFor(u);
+    await learnBinding(h, u, AVIA_API, 888);
+    h.queue.push(slotsRes({ bet: 50, win: 13, roundId: 9301 }));
+
+    // Empty body: the server picks the game's own ladder default, not 20.
+    const spin = await h.routes.request("/spin/Aviamasters", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(spin.status).toBe(200);
+    const sentBody = JSON.parse(dec.decode(h.sent[h.sent.length - 1]!.body!));
+    expect(sentBody.command).toBe("spin");
+    expect(sentBody.options.bet).toBe(50);
+    expect(sentBody.extra_data.round_series_id).toBe(888);
+    const done = (await spin.json()) as {
+      booked: boolean;
+      balanceMinor: number;
+      parsed: { stakeMinor: number; winMinor: number; terminal: boolean; roundId: string };
+    };
+    expect(done.booked).toBe(true);
+    expect(done.parsed).toMatchObject({ stakeMinor: 50, winMinor: 13, terminal: true, roundId: "9301" });
+    expect(done.balanceMinor).toBe(DEMO_START_BALANCE - 50 + 13);
   });
 
   test("unknown game is 404 on every bgaming-capable route", async () => {
@@ -317,6 +349,48 @@ describe("bgaming ingress helpers", () => {
     })!;
     expect(claimed.adapter.id).toBe("bgaming");
     expect(claimed.match.gameId).toBe("Plinko");
+  });
+
+  test("game-client round trip: init then spin through /bg books off the learned binding", async () => {
+    // The full in-game path, exactly as the iframe drives it: token-in-query
+    // auth, provider-shaped bodies, one brokered init before the first spin.
+    const h = harnessFor({ id: DEMO_USER_ID, username: "demo", currency: "EUR" });
+    const server = buildServer(h.app);
+    const login = await h.app.auth.login("demo", "changeme");
+    const token = login!.token;
+
+    h.queue.push(initRes());
+    const init = await server.request(`/bg${API}?playToken=${token}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-CSRF-Token": "csrf-game" },
+      body: JSON.stringify({ command: "init", extra_data: { round_series_id: 4242 } }),
+    });
+    expect(init.status).toBe(200);
+    // The game boots seeing OUR wallet, not the demo 100000.
+    expect(((await init.json()) as { balance: { wallet: number } }).balance.wallet).toBe(DEMO_START_BALANCE);
+    expect(bgamingBindingFor(registry.get("bgaming")!, DEMO_USER_ID)?.roundSeriesId).toBe("4242");
+
+    h.queue.push(slotsRes({ bet: 20, win: 5, roundId: 9201 }));
+    const spinLeg = await server.request(`/bg${API}?playToken=${token}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-CSRF-Token": "csrf-game" },
+      body: JSON.stringify({ command: "spin", options: { bet: 20 }, extra_data: { round_series_id: 4242 } }),
+    });
+    expect(spinLeg.status).toBe(200);
+    const spun = (await spinLeg.json()) as { balance: { game: number; wallet: number }; flow: { round_id: number } };
+    expect(spun.flow.round_id).toBe(9201);
+    expect(spun.balance).toEqual({ game: 5, wallet: DEMO_START_BALANCE - 20 + 5 });
+    expect(h.balances).toEqual([
+      { userId: DEMO_USER_ID, balance: DEMO_START_BALANCE - 20 + 5, winMinor: 5, roundId: "9201" },
+    ]);
+    // No token, no booking — even for a well-formed money leg.
+    h.queue.push(slotsRes({ bet: 20, win: 5, roundId: 9202 }));
+    const anon = await server.request(`/bg${API}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ command: "spin", options: { bet: 20 }, extra_data: { round_series_id: 4242 } }),
+    });
+    expect(anon.status).toBe(401);
   });
 
   test("forwardRaw re-aims /bg at the bgaming base, /tk unchanged", async () => {

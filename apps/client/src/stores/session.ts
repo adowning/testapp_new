@@ -15,6 +15,16 @@ import type { GameT, HistoryOutputT, PlayerProgressionT, SessionUserT } from "@r
 import { api, getToken, setToken, restFetch, unwrap, ApiError } from "../api";
 import type { Payload } from "../api";
 import {
+  emptyStage,
+  stagePush,
+  stageRelease,
+  stageRoundFinish,
+  stageRoundStart,
+  stageShown,
+  STAGE_RELEASE_TIMEOUT_MS,
+  type StageState,
+} from "../lib/displayBalance";
+import {
   ensureNotificationsSocket,
   onNotificationFrame,
   stopNotificationsSocket,
@@ -51,6 +61,8 @@ export interface SessionState {
   loading: boolean;
   spinning: boolean;
   error: string | null;
+  /** Header staging: which in-game rounds are animating + any withheld win. */
+  stage: StageState;
 }
 
 export const state = reactive<SessionState>({
@@ -65,6 +77,7 @@ export const state = reactive<SessionState>({
   loading: false,
   spinning: false,
   error: null,
+  stage: emptyStage(),
 });
 
 export const isAuthed = computed(() => state.token !== null && state.user !== null);
@@ -74,6 +87,86 @@ export const selectedGame = computed<GameT | null>(
 );
 
 export const currency = computed(() => state.user?.currency ?? "EUR");
+
+/** The header number: server truth minus any win still animating in-game. */
+export const displayBalance = computed(() =>
+  state.user === null ? 0 : stageShown(state.user.balanceMinor, state.stage),
+);
+
+/* ------------------------------------------------- header balance staging */
+
+let releaseTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearReleaseTimer(): void {
+  if (releaseTimer !== null) {
+    clearTimeout(releaseTimer);
+    releaseTimer = null;
+  }
+}
+
+/** An in-game round started (`pre_play` from the shell forwarder). */
+export function roundStarted(): void {
+  state.stage = stageRoundStart(state.stage);
+  clearReleaseTimer();
+  releaseTimer = setTimeout(releaseStage, STAGE_RELEASE_TIMEOUT_MS);
+}
+
+/** An in-game round finished celebrating: show the held truth, if last. */
+export function roundFinished(): void {
+  state.stage = stageRoundFinish(state.stage);
+  if (state.stage.inflight === 0) clearReleaseTimer();
+}
+
+/**
+ * Presentation tail (Thunderkick has no animation-end signal): release this
+ * `delayMs` after the last leg ends. Each new leg cancels the pending tail;
+ * the failsafe release timer from `roundStarted` still bounds everything.
+ */
+let tailTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearTailTimer(): void {
+  if (tailTimer !== null) {
+    clearTimeout(tailTimer);
+    tailTimer = null;
+  }
+}
+
+export function scheduleStagedRelease(delayMs: number): void {
+  clearTailTimer();
+  tailTimer = setTimeout(() => {
+    tailTimer = null;
+    roundFinished();
+  }, delayMs);
+}
+
+export function cancelStagedRelease(): void {
+  clearTailTimer();
+}
+
+/** Drop all staging and show truth (timeout, panel close, logout, switch). */
+export function releaseStage(): void {
+  clearReleaseTimer();
+  clearTailTimer();
+  state.stage = stageRelease(state.stage);
+}
+
+/**
+ * Fold a `balance_change` push into the wallet view. The push balance is
+ * authoritative settlement output, so it lands directly (no wait for the
+ * `loadMe` round-trip); the staging rule then decides whether the header
+ * shows it at once or holds the win back for the finish signal.
+ */
+export function applyPushBalance(balanceMinor: number | null, winMinor: number | null): void {
+  if (balanceMinor !== null && state.user !== null) {
+    state.user.balanceMinor = balanceMinor;
+  }
+  state.stage = stagePush(state.stage, winMinor);
+}
+
+function pushMinor(frame: Record<string, unknown>, key: string): number | null {
+  const v = frame[key];
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
+}
 
 /* ------------------------------------------------------- realtime refresh */
 
@@ -87,7 +180,13 @@ onNotificationFrame((frame: unknown) => {
   if (typeof frame !== "object" || frame === null) return;
   const type = (frame as Record<string, unknown>)["type"];
   if (type === "balance_change") {
+    // In-game legs (the iframe's own spin button) book without touching this
+    // store, so a push refreshes the wallet AND the history behind it. Data
+    // refreshes at once; the header number stages behind any animation.
+    const push = frame as Record<string, unknown>;
+    applyPushBalance(pushMinor(push, "balance"), pushMinor(push, "winMinor"));
     void loadMe().catch(() => undefined);
+    void loadHistory().catch(() => undefined);
   } else if (type === "progression") {
     void loadProgression().catch(() => undefined);
   }
@@ -148,6 +247,7 @@ export async function logout(): Promise<void> {
     }
   } finally {
     stopNotificationsSocket();
+    releaseStage();
     state.token = null;
     state.user = null;
     state.session = null;
@@ -190,6 +290,7 @@ export async function loadGames(): Promise<void> {
 export async function openSession(gameId: string): Promise<void> {
   state.loading = true;
   clearError();
+  releaseStage();
   try {
     const data = await unwrap<OpenSessionResponse>(await api.openSession(gameId));
 
@@ -203,6 +304,7 @@ export async function openSession(gameId: string): Promise<void> {
 }
 
 export function closePanel(): void {
+  releaseStage();
   state.selectedGameId = null;
   state.session = null;
   state.lastSpin = null;
@@ -222,6 +324,9 @@ export async function loadHistory(): Promise<void> {
 export interface SpinRequest {
   /** Whole minor units; omitted when the input is empty (server picks default). */
   stakeMinor?: number;
+  /** Plinko-only; omitted for slots (server ignores them there). */
+  riskLevel?: "low" | "medium" | "high";
+  rows?: number;
 }
 
 /**

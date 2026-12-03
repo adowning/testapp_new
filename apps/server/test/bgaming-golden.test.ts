@@ -7,6 +7,7 @@
  * bodies), avia-win/loss <- Aviamasters fixtures (bet 20→win 7 / →0),
  * init-slots <- DIRECT_BonanzaBillion_fault.jsonl tag=init,
  * init-plinko <- DIRECT_Plinko_play.jsonl kind=init,
+ * balance-poll <- bgaming_Bonanza_Billion.jsonl (`init` + `{balance:true}`),
  * fault-422 <- live fault log (absurd bet → 422/203).
  * Demo session tokens below are the inert fixture session (7/1111…).
  *
@@ -140,17 +141,56 @@ describe("bgaming goldens (harvested)", () => {
     expect(l.roundId).toBe(`${w.roundId}#1`);
   });
 
-  test("init legs: config kind, null parse, binding learned", () => {
+  test("init legs: config kind, moneyless sync parse, binding learned", () => {
     const adapter = createBgamingAdapter();
     const ctx = ctxFor(DEMO_USER_ID);
     for (const dir of ["init-slots", "init-plinko"]) {
       const { req, res } = loadPair(dir);
       expect(adapter.match(req)!.kind).toBe("config");
       expect(adapter.readStake(req)).toBeNull();
-      expect(adapter.parseRound(req, res, ctx)).toBeNull();
+      const parsed = adapter.parseRound(req, res, ctx) as NormalizedRound;
+      expect(parsed.reason).toBe("balance.sync");
+      expect(parsed.terminal).toBe(false);
+      expect(parsed.review).toBeUndefined();
+      expect(parsed.stakeMinor).toBe(0);
+      expect(parsed.winMinor).toBe(0);
     }
     // The brokered inits taught the adapter both sessions.
     expect(adapter.bgamingBindingFor(DEMO_USER_ID)).toBeDefined();
+  });
+
+  test("balance-poll: harvested pair rewrites to our wallet, moves nothing", async () => {
+    const adapter = createBgamingAdapter();
+    const { req, res } = loadPair("balance-poll");
+    expect(adapter.match(req)!.kind).toBe("telemetry");
+    expect(adapter.readStake(req)).toBeNull();
+
+    const stores = createMemoryStores();
+    const userId = "u-bg-sync-1";
+    stores.ledger.set(userId, 499585);
+    const engine = createEngine(createMemoryProgressionStore());
+    const gateway = new Gateway({
+      ledger: stores.ledger,
+      roundLog: stores.roundLog,
+      engine,
+      hub: createNullHub(),
+      transportOverride: async (_up: UpstreamRequest) => res,
+    });
+    const result = await gateway.handle(req, adapter, adapter.match(req)!, userId);
+    expect(result.round?.reason).toBe("balance.sync");
+    // The game sees OUR wallet; its own meter is preserved, not zeroed.
+    const out = JSON.parse(new TextDecoder().decode(result.body)) as {
+      balance: { game: number; wallet: number };
+    };
+    expect(out.balance).toEqual({ game: 0, wallet: 499585 });
+    // Nothing booked, no XP, no progression frame.
+    expect(await stores.ledger.balance(userId)).toBe(499585);
+    expect(result.progression).toBeNull();
+    expect((await engine.get(userId)).rounds).toBe(0);
+    // Filed for provenance, but filtered from the player history view.
+    const rows = await stores.roundLog.forUser(userId, 10);
+    expect(rows).toHaveLength(1);
+    expect(rows.filter((r) => r.terminal || r.stakeMinor > 0 || r.review === true)).toHaveLength(0);
   });
 
   test("422 refusal: review filing with the upstream reason, wallet untouched", async () => {

@@ -30,13 +30,17 @@ export function hasFutureMarkers(value: unknown, depth = 3): boolean {
     ? value.map((v, i) => [String(i), v] as const)
     : Object.entries(value as Record<string, unknown>);
   for (const [key, v] of entries) {
-    if (FUTURE_MARKERS[key] === true && truthy(v)) return true;
+    if (FUTURE_MARKERS[key] === true && isTruthyMarker(v)) return true;
     if (typeof v === "object" && v !== null && hasFutureMarkers(v, depth - 1)) return true;
   }
   return false;
 }
 
-function truthy(v: unknown): boolean {
+/**
+ * One truthiness rule for marker scans, shared so adapters that report WHERE
+ * a marker fired agree with `hasFutureMarkers` on WHETHER one did.
+ */
+export function isTruthyMarker(v: unknown): boolean {
   if (v === 0 || v === false || v === null || v === undefined || v === "") return false;
   if (Array.isArray(v)) return v.length > 0;
   // An explicitly empty object means "no feature" (e.g. `purchased_feature:

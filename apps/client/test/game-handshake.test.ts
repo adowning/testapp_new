@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { launchGameReply, parseShellMessage, startGameCommand } from "../src/lib/gameHandshake";
+import { bootHandshakeFor, launchGameReply, parseBgamingRoundEvent, parseShellMessage, parseThunderkickRoundEvent, startGameCommand } from "../src/lib/gameHandshake";
 
 describe("parseShellMessage", () => {
   test("parses the shell's JSON-string deferredready post", () => {
@@ -48,5 +48,45 @@ describe("launchGameReply", () => {
 describe("startGameCommand", () => {
   test("is a bare startgame object like the upstream launcher sends", () => {
     expect(startGameCommand()).toEqual({ eventid: "startgame" });
+  });
+});
+
+describe("bootHandshakeFor", () => {
+  test("thunderkick needs the postMessage dance, bgaming boots itself", () => {
+    expect(bootHandshakeFor("thunderkick")).toBe("thunderkick");
+    expect(bootHandshakeFor("bgaming")).toBe("none");
+    expect(bootHandshakeFor("some-future-provider")).toBe("none");
+  });
+});
+
+describe("parseThunderkickRoundEvent", () => {
+  test("maps the observed lifecycle; interrupts and unseen finish names release", () => {
+    expect(parseThunderkickRoundEvent({ eventid: "roundstarted", data: {} })).toBe("roundstarted");
+    expect(parseThunderkickRoundEvent({ eventid: "spinstarted", data: {} })).toBe("spinstarted");
+    expect(parseThunderkickRoundEvent({ eventid: "spinended", data: {} })).toBe("spinended");
+    for (const id of ["skip", "quickstopped", "wpaborted", "wpcomplete", "roundended"]) {
+      expect(parseThunderkickRoundEvent({ eventid: id, data: {} })).toBe("finish");
+    }
+  });
+
+  test("ignores boot, balance, and acceptance traffic", () => {
+    for (const id of ["deferredready", "gameinitialized", "gamestarted", "balancechanged", "betchanged", "roundaccepted", "readyforplay", "idlestateentered", "preloaderprogress"]) {
+      expect(parseThunderkickRoundEvent({ eventid: id, data: {} })).toBeNull();
+    }
+  });
+});
+
+describe("parseBgamingRoundEvent", () => {
+  test("accepts the forwarder's two lifecycle phases, rejects everything else", () => {
+    expect(parseBgamingRoundEvent({ eventid: "bgaming-game-event", data: { name: "pre_play" } })).toBe("pre_play");
+    expect(parseBgamingRoundEvent({ eventid: "bgaming-game-event", data: { name: "finish_round_animations" } })).toBe(
+      "finish_round_animations",
+    );
+    expect(parseBgamingRoundEvent({ eventid: "bgaming-game-event", data: { name: "balance_update" } })).toBeNull();
+    expect(parseBgamingRoundEvent({ eventid: "bgaming-game-event", data: { name: "finish_round_animations", amount: 5 } })).toBe(
+      "finish_round_animations",
+    );
+    expect(parseBgamingRoundEvent({ eventid: "bgaming-game-event", data: null })).toBeNull();
+    expect(parseBgamingRoundEvent({ eventid: "deferredready", data: {} })).toBeNull();
   });
 });

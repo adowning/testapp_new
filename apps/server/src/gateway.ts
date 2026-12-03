@@ -125,7 +125,10 @@ export class Gateway {
 
       // Notify that user's sockets — and only theirs — when money moved.
       if (round.terminal && !settlement.duplicate) {
-        this.deps.hub.broadcastBalance(userId, settlement.balanceAfter);
+        this.deps.hub.broadcastBalance(userId, settlement.balanceAfter, {
+          winMinor: round.winMinor,
+          roundId: round.roundId,
+        });
         if (progressionFrame) {
           this.deps.hub.broadcastProgression(userId, progressionFrame);
         }

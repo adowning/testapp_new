@@ -2,6 +2,9 @@
 /**
  * Recent rounds, straight from `GET /rpc/player/history`. Amounts are integer
  * minor units on the wire and are formatted only here, at render time.
+ * Stake/win/net render in the ROUND's currency (FUN for BGaming); the running
+ * balance stays in the WALLET currency — it is our ledger balance, not the
+ * provider's.
  */
 import type { HistoryRound } from "../stores/session";
 import { formatMinor } from "../money";
@@ -30,12 +33,13 @@ function shortId(id: string): string {
       <li v-for="round in props.rounds" :key="round.roundId">
         <span class="time">{{ time(round.at) }}</span>
         <span class="mono">{{ shortId(round.roundId) }}</span>
-        <span class="stake">-{{ formatMinor(round.stakeMinor, props.currency) }}</span>
-        <span class="win">+{{ formatMinor(round.winMinor, props.currency) }}</span>
+        <span class="stake">-{{ formatMinor(round.stakeMinor, round.currency) }}</span>
+        <span class="win">+{{ formatMinor(round.winMinor, round.currency) }}</span>
         <span class="net" :class="{ up: round.netMinor >= 0, down: round.netMinor < 0 }">
-          {{ round.netMinor >= 0 ? "+" : "" }}{{ formatMinor(round.netMinor, props.currency) }}
+          {{ round.netMinor >= 0 ? "+" : "" }}{{ formatMinor(round.netMinor, round.currency) }}
         </span>
         <span class="bal">{{ formatMinor(round.balanceAfter, props.currency) }}</span>
+        <span v-if="round.currency !== props.currency" class="mono">{{ round.currency }}</span>
         <span v-if="round.review === true" class="flag">review</span>
         <span v-else-if="!round.terminal" class="flag">partial</span>
       </li>

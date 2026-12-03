@@ -12,7 +12,8 @@
 
 import type { Minor } from "../../money";
 import { minorUnit } from "../../money";
-import { field, hasFutureMarkers, strField } from "../../round";
+import { FUTURE_MARKERS } from "../../errors";
+import { field, hasFutureMarkers, isTruthyMarker, strField } from "../../round";
 import type {
   CapturedRequest,
   NormalizedRound,
@@ -159,7 +160,49 @@ export function parseRound(
 
   if (isSlotsBody(obj)) return parseSlots(route, obj, sequencer);
   if (isPlinkoBody(obj)) return parsePlinko(route, obj, sequencer);
+  // Balance-sync: init-shaped responses (config + balance-poll telemetry)
+  // carry the UPSTREAM demo wallet, which the game displays. Parse them into
+  // a moneyless, non-terminal round so the gateway rewrites the balance to
+  // ours. No review flag: this is healthy traffic, and the history filter
+  // (terminal || stake > 0 || review) keeps it out of the player view while
+  // the trail keeps the provenance. Money legs keep the old rule — a spin
+  // answered without a money shape stays verbatim (fail-safe, no booking).
+  if (!isMoneyKind(route.kind)) return parseBalanceSync(route, obj);
   return null;
+}
+
+/**
+ * Init-shaped body → moneyless sync round, or null when there is no usable
+ * balance to rewrite (malformed mirrors stay verbatim, never invented).
+ * The `balance.sync` reason is the rewrite dispatch key (see `rewrite.ts`):
+ * wallet-only patches, so the in-game meter keeps its upstream value.
+ */
+function parseBalanceSync(route: BgamingRoute, body: Record<string, unknown>): NormalizedRound | null {
+  const anchor = buildAnchor(route);
+  const balance = body["balance"];
+  let ref: RoundRef | null = null;
+  if (typeof balance === "number") {
+    if (!Number.isSafeInteger(balance) || balance < 0) return null;
+    ref = { path: "balance", value: String(balance) };
+  } else if (typeof balance === "object" && balance !== null) {
+    const wallet = (balance as Record<string, unknown>)["wallet"];
+    if (typeof wallet !== "number" || !Number.isSafeInteger(wallet) || wallet < 0) return null;
+    ref = { path: "balance.wallet", value: String(wallet) };
+  } else {
+    return null;
+  }
+  return {
+    providerId: "bgaming",
+    gameId: route.gameId,
+    roundId: anchor,
+    currency: FUN_CURRENCY,
+    terminal: false,
+    stakeMinor: 0,
+    winMinor: 0,
+    anchor,
+    refs: [ref, { path: "request.anchor", value: anchor }],
+    reason: "balance.sync",
+  };
 }
 
 function baseRefs(route: BgamingRoute, anchor: string, state: string): RoundRef[] {
@@ -167,6 +210,40 @@ function baseRefs(route: BgamingRoute, anchor: string, state: string): RoundRef[
     { path: "state", value: state },
     { path: "request.anchor", value: anchor },
   ];
+}
+
+/**
+ * BGaming bonus vocabulary with firing paths, for precise review filings.
+ * Same key table, truthiness, and depth as `hasFutureMarkers` — so a bonus
+ * reason always agrees with the fail-closed scan — but reports WHERE each
+ * signal fired (`flow.purchased_feature`, `outcome.storage.super_spin`)
+ * instead of a bare boolean.
+ */
+function findBonusSignals(body: Record<string, unknown>): RoundRef[] {
+  const refs: RoundRef[] = [];
+  const visit = (value: unknown, path: string, depth: number): void => {
+    if (depth < 0 || typeof value !== "object" || value === null) return;
+    const entries = Array.isArray(value)
+      ? value.map((v, i) => [String(i), v] as const)
+      : Object.entries(value as Record<string, unknown>);
+    for (const [key, v] of entries) {
+      const at = path === "" ? key : `${path}.${key}`;
+      if (FUTURE_MARKERS[key] === true && isTruthyMarker(v)) {
+        refs.push({ path: at, value: summarizeMarker(v) });
+      }
+      if (typeof v === "object" && v !== null) visit(v, at, depth - 1);
+    }
+  };
+  visit(body, "", MARKER_DEPTH);
+  return refs;
+}
+
+function summarizeMarker(v: unknown): string {
+  if (typeof v === "object" && v !== null) {
+    const keys = Object.keys(v);
+    return keys.length <= 4 ? keys.join(",") : `${String(keys.length)} keys`;
+  }
+  return String(v);
 }
 
 function parseSlots(
@@ -196,7 +273,8 @@ function parseSlots(
   const betEcho = tryMoney(outcome["bet"], "outcome.bet");
 
   // Non-terminal legs (bonus continuations we do not model — none observed in
-  // any log): read what we can, post nothing.
+  // any log): read what we can, post nothing. Filed as pending (visible as
+  // "partial", not review) with any firing bonus signals attached.
   if (state !== "closed") {
     return {
       ...base,
@@ -206,14 +284,19 @@ function parseSlots(
       refs: [
         ...(stake ? [{ path: stake.path, value: stake.raw }] : []),
         ...(win ? [{ path: win.path, value: win.raw }] : []),
+        ...findBonusSignals(body),
         ...base.refs,
       ],
+      reason: "bonus.pending",
     };
   }
 
   // Future round modifiers (free spins, super spins, purchased features):
-  // capture + terminal:false, never post.
-  if (!win || !betEcho || hasFutureMarkers(body, MARKER_DEPTH)) {
+  // capture + terminal:false, never post. A firing bonus signal names the
+  // filing; anything else keeps the generic unknown-shape reason.
+  const bonus = findBonusSignals(body);
+  if (!win || !betEcho || bonus.length > 0 || hasFutureMarkers(body, MARKER_DEPTH)) {
+    const freespin = bonus.length > 0;
     return {
       ...base,
       terminal: false,
@@ -221,11 +304,12 @@ function parseSlots(
       winMinor: 0,
       refs: [
         ...(stake ? [{ path: stake.path, value: stake.raw }] : []),
-        { path: "round.unknown-shape", value: "true" },
+        ...bonus,
+        ...(freespin ? [] : [{ path: "round.unknown-shape", value: "true" }]),
         ...base.refs,
       ],
       review: true,
-      reason: "round.unknown-shape",
+      reason: freespin ? "bonus.freespin" : "round.unknown-shape",
     };
   }
 
@@ -318,11 +402,14 @@ function parsePlinko(
       stakeMinor: stake?.minor ?? 0,
       winMinor: win?.minor ?? 0,
       anchor: baseAnchor,
-      refs,
+      refs: [...refs, ...findBonusSignals(body)],
+      reason: "bonus.pending",
     };
   }
 
-  if (!win || !betEcho || hasFutureMarkers(body, MARKER_DEPTH)) {
+  const bonus = findBonusSignals(body);
+  if (!win || !betEcho || bonus.length > 0 || hasFutureMarkers(body, MARKER_DEPTH)) {
+    const freespin = bonus.length > 0;
     return {
       providerId: "bgaming",
       gameId: route.gameId,
@@ -334,11 +421,12 @@ function parsePlinko(
       anchor: baseAnchor,
       refs: [
         ...(stake ? [{ path: stake.path, value: stake.raw }] : []),
-        { path: "round.unknown-shape", value: "true" },
+        ...bonus,
+        ...(freespin ? [] : [{ path: "round.unknown-shape", value: "true" }]),
         ...baseRefs(route, baseAnchor, state),
       ],
       review: true,
-      reason: "round.unknown-shape",
+      reason: freespin ? "bonus.freespin" : "round.unknown-shape",
     };
   }
 

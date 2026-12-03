@@ -250,7 +250,11 @@ describe("bgaming session binding", () => {
     const req = captured("BonanzaBillion", INIT_REQ, {
       headers: { "X-CSRF-Token": "csrf-9", Cookie: "a=b; c=d" },
     });
-    expect(adapter.parseRound(req, upstream(INIT_RES), ctx)).toBeNull();
+    // Init parses to a moneyless sync round now (balance rewrite), and the
+    // binding is still learned from the same leg.
+    const sync = adapter.parseRound(req, upstream(INIT_RES), ctx) as NormalizedRound;
+    expect(sync.reason).toBe("balance.sync");
+    expect(sync.terminal).toBe(false);
     const binding = bgamingBindingFor(adapter, "u-bind-1")!;
     expect(binding.sessionId).toBe(SESSION);
     expect(binding.playToken).toBe(TOKEN);
@@ -360,6 +364,7 @@ describe("bgaming parse", () => {
     ) as NormalizedRound;
     expect(open.terminal).toBe(false);
     expect(open.review).toBeUndefined();
+    expect(open.reason).toBe("bonus.pending");
     expect(open.stakeMinor).toBe(20);
     const pOpen = adapter.parseRound(
       captured("Plinko", PLAY_REQ),
@@ -367,6 +372,29 @@ describe("bgaming parse", () => {
       ctx,
     ) as NormalizedRound;
     expect(pOpen.terminal).toBe(false);
+    expect(pOpen.reason).toBe("bonus.pending");
+  });
+
+  test("bonus filings name the firing signal with its path", () => {
+    const adapter = createBgamingAdapter();
+    const ctx = ctxFor("u-parse-10");
+    // Non-empty purchased_feature on a closed leg → freespin review.
+    const bought = adapter.parseRound(
+      captured("BonanzaBillion", SPIN_REQ),
+      upstream(slotsRes({ extra: { flow: { round_id: 7, state: "closed", purchased_feature: { spins: 10 } } } })),
+      ctx,
+    ) as NormalizedRound;
+    expect(bought.review).toBe(true);
+    expect(bought.reason).toBe("bonus.freespin");
+    expect(bought.refs.map((r) => r.path)).toContain("flow.purchased_feature");
+    // Plain legs still book: empty markers are not signals.
+    const plain = adapter.parseRound(
+      captured("BonanzaBillion", SPIN_REQ),
+      upstream(slotsRes({})),
+      ctx,
+    ) as NormalizedRound;
+    expect(plain.terminal).toBe(true);
+    expect(plain.review).toBeUndefined();
   });
 
   test("fail-closed reviews: error envelope, echo mismatch, unpriced stake, markers, bad money", () => {
@@ -412,7 +440,8 @@ describe("bgaming parse", () => {
       ctx,
     ) as NormalizedRound;
     expect(marked.review).toBe(true);
-    expect(marked.reason).toBe("round.unknown-shape");
+    expect(marked.reason).toBe("bonus.freespin");
+    expect(marked.refs.map((r) => r.path)).toContain("flow.super_spin");
     // Float money is a contract violation, never a booking — and never a throw.
     const floaty = adapter.parseRound(
       captured("BonanzaBillion", SPIN_REQ),
@@ -432,6 +461,61 @@ describe("bgaming parse", () => {
     // `super_spin:false` + `purchased_feature:{}` ride every plain spin.
     expect(parsed.terminal).toBe(true);
     expect(parsed.review).toBeUndefined();
+  });
+
+  test("balance-sync: init-shaped responses on config/telemetry legs parse moneyless for rewrite", () => {
+    const adapter = createBgamingAdapter();
+    const ctx = ctxFor("u-parse-8");
+    const initRes = {
+      api_version: "2",
+      options: { available_bets: [20, 40], default_bet: 20 },
+      balance: { game: 0, wallet: 100000 },
+      flow: { round_id: null, state: "ready", command: "init", available_actions: ["init", "spin"] },
+    };
+    // Plain init (config kind).
+    const sync = adapter.parseRound(
+      captured("BonanzaBillion", { command: "init", extra_data: { round_series_id: SERIES } }),
+      upstream(initRes),
+      ctx,
+    ) as NormalizedRound;
+    expect(sync.terminal).toBe(false);
+    expect(sync.review).toBeUndefined();
+    expect(sync.reason).toBe("balance.sync");
+    expect(sync.stakeMinor).toBe(0);
+    expect(sync.winMinor).toBe(0);
+    expect(sync.currency).toBe("FUN");
+    expect(sync.refs.map((r) => r.path)).toContain("balance.wallet");
+    // Balance poll (telemetry kind) — same treatment.
+    const poll = adapter.parseRound(
+      captured("BonanzaBillion", { command: "init", options: { balance: true }, extra_data: { round_series_id: SERIES } }),
+      upstream(initRes),
+      ctx,
+    ) as NormalizedRound;
+    expect(poll.reason).toBe("balance.sync");
+    expect(poll.review).toBeUndefined();
+    // Plinko scalar balance.
+    const pSync = adapter.parseRound(
+      captured("Plinko", { command: "init", extra_data: { round_series_id: 5 } }),
+      upstream({ options: {}, balance: 100000 }),
+      ctx,
+    ) as NormalizedRound;
+    expect(pSync.reason).toBe("balance.sync");
+    expect(pSync.refs.map((r) => r.path)).toContain("balance");
+    // Malformed balances stay verbatim.
+    expect(
+      adapter.parseRound(
+        captured("BonanzaBillion", { command: "init", extra_data: {} }),
+        upstream({ options: {}, balance: { game: 0, wallet: 1.5 } }),
+        ctx,
+      ),
+    ).toBeNull();
+  });
+
+  test("unobserved commands (timer) stay telemetry and forward verbatim", () => {
+    const adapter = createBgamingAdapter();
+    const req = captured("BonanzaBillion", { command: "timer", extra_data: {} });
+    expect(adapter.match(req)!.kind).toBe("telemetry");
+    expect(adapter.parseRound(req, upstream({ ok: true }), ctxFor("u-parse-9"))).toBeNull();
   });
 
   test("transport faults and unknown shapes parse to null (verbatim)", () => {
@@ -476,6 +560,19 @@ describe("bgaming rewrite", () => {
     expect(adapter.rewrite(round({ gameId: "Plinko", stakeMinor: 100, winMinor: 110 }), 99960)).toEqual([
       { path: "balance", value: "99960" },
     ]);
+  });
+
+  test("balance-sync rounds rewrite the wallet only; the game meter is preserved", () => {
+    const adapter = createBgamingAdapter();
+    expect(
+      adapter.rewrite(round({ terminal: false, stakeMinor: 0, winMinor: 0, reason: "balance.sync" }), 499585),
+    ).toEqual([{ path: "balance.wallet", value: "499585" }]);
+    expect(
+      adapter.rewrite(
+        round({ gameId: "Plinko", terminal: false, stakeMinor: 0, winMinor: 0, reason: "balance.sync" }),
+        499585,
+      ),
+    ).toEqual([{ path: "balance", value: "499585" }]);
   });
 
   test("win above the wallet is rejected, never posted", () => {
@@ -581,6 +678,16 @@ describe("bgaming legs", () => {
     expect(rewritten).toContain(`${ORIGIN}/bg/api/Plinko/7/${TOKEN}?playToken=play-1`);
     expect(rewritten).toContain('"csrfTokenHeaderValue":"csrf-1"');
     expect(bgamingLegs.rewriteBgamingApi("<html>no api</html>", ORIGIN, "play-1")).toBeNull();
+  });
+
+  test("api rewrite leaves provable-fair and socket urls direct to the provider", () => {
+    const html = `<script>window.__OPTIONS__={"api":"${UPSTREAM}/api/Plinko/7/${TOKEN}","provable_fair":{"verify_url":"${UPSTREAM}/api/games/verify"},"websocket_url":"wss://demo.bgaming-network.com:443/cable?currency=FUN"};</script>`;
+    const rewritten = bgamingLegs.rewriteBgamingApi(html, ORIGIN, "play-1")!;
+    expect(rewritten).toContain(`${ORIGIN}/bg/api/Plinko/7/${TOKEN}?playToken=play-1`);
+    // Read-only auxiliaries: the game calls them direct; there is no balance
+    // to substitute and nothing to book, so they stay unbrokered.
+    expect(rewritten).toContain(`${UPSTREAM}/api/games/verify`);
+    expect(rewritten).toContain("wss://demo.bgaming-network.com:443/cable?currency=FUN");
   });
 
   test("captures need a learned binding; plinko captures play legs", () => {

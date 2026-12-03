@@ -8,10 +8,10 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "bun run --filter '*' dev",
+    "dev": "bun run --filter '*' --parallel --if-present dev",
     "dev:server": "bun run --filter ./apps/server dev",
     "dev:client": "bun run --filter ./apps/client dev",
-    "build": "bun run --filter '*' build",
+    "build": "bun run --filter '*' --parallel build",
     "typecheck": "tsc --noEmit",
     "test": "bun test ./apps ./packages",
     "db:up": "docker compose up -d postgres",

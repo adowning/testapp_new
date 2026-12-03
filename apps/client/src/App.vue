@@ -17,6 +17,7 @@ import {
   bootstrap,
   closePanel,
   currency,
+  displayBalance,
   isAuthed,
   logout,
   openSession,
@@ -45,6 +46,7 @@ function onLogout(): void {
       v-if="state.user !== null"
       :user="state.user"
       :progression="state.progression"
+      :display-balance-minor="displayBalance"
       @logout="onLogout"
     />
 

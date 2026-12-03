@@ -42,6 +42,13 @@ export function matchApiPath(pathname: string): MatchedApi | null {
   return { gameId: m[1], sessionId: m[2], playToken: m[3] };
 }
 
+/**
+ * Wire commands. There is no `timer` member on purpose: a sweep of every
+ * harvested BGaming log found no `{"command":"timer"}` leg (the only HAR
+ * hits are JS timer identifiers inside the game bundle), so a timer leg —
+ * like any other unknown command — is `other`/telemetry and forwards
+ * verbatim with no booking.
+ */
 export type BgCommand = "init" | "spin" | "play" | "telemetry-init" | "other";
 
 /**

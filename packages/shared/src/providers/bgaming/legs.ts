@@ -93,6 +93,10 @@ export function scrapeOptions(html: string): ScrapedOptions | null {
  * `playToken` alongside it (query form — the api path itself keeps the
  * UPSTREAM play token the demo backend requires). Returns null when the
  * page carries no api URL to rewrite.
+ *
+ * Only `api` is re-aimed: the init payload's `provable_fair.verify_url`
+ * and `websocket_url` stay direct to the provider — read-only auxiliaries
+ * with no balance to substitute and nothing to book.
  */
 export function rewriteBgamingApi(src: string, origin: string, playToken: string): string | null {
   const m = /(["']api["']\s*:\s*["'])https?:\/\/demo\.bgaming-network\.com(\/api\/[^"']+)(["'])/.exec(src);

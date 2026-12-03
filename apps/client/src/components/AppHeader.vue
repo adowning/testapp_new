@@ -12,6 +12,8 @@ import { xpToReachLevel } from "../progression";
 const props = defineProps<{
   user: SessionUserT;
   progression: PlayerProgressionT | null;
+  /** Staged header number; defaults to the wallet when no round animates. */
+  displayBalanceMinor?: number;
 }>();
 
 const emit = defineEmits<{ (event: "logout"): void }>();
@@ -42,7 +44,7 @@ const xpLabel = computed(() => {
 
     <div class="wallet">
       <span class="label">Balance</span>
-      <span class="amount">{{ formatMinor(props.user.balanceMinor, props.user.currency) }}</span>
+      <span class="amount">{{ formatMinor(props.displayBalanceMinor ?? props.user.balanceMinor, props.user.currency) }}</span>
     </div>
 
     <div class="loyalty">

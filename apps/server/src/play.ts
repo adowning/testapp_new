@@ -72,6 +72,32 @@ export function injectBaseTag(src: string): string {
   return src.replace(/<head[^>]*>/i, (head) => `${head}\n<base href="${m[0]}">`);
 }
 
+/**
+ * The forwarder the BGaming shell carries: the game fans every tracked event
+ * to `window.trackGameEventListeners`, so we register one that relays the
+ * round lifecycle (`pre_play` … `finish_round_animations`) to the parent
+ * frame. Timing only — no amounts cross this channel; the client stages its
+ * header against server truth, never against these payloads.
+ *
+ * Kept dependency-free and exception-proof: the bundle preserves a
+ * pre-existing listener array, and a future bundle that drops the hook
+ * simply never calls us — degrading to today's instant header (plus the
+ * release timeout), never to a broken game.
+ */
+export const ROUND_EVENT_FORWARDER = `<script>(function(){try{var q=window.trackGameEventListeners=window.trackGameEventListeners||[];q.push(function(t){if(t==="pre_play"||t==="finish_round_animations"){window.parent.postMessage({eventid:"bgaming-game-event",data:{name:t}},"*");}});}catch(e){}})();</script>`;
+
+/**
+ * Append the round-event forwarder to a BGaming shell (BGaming shells only —
+ * Thunderkick games neither emit these events nor need them). Idempotent:
+ * an already-forwarded shell is returned unchanged.
+ */
+export function injectRoundEventForwarder(src: string): string {
+  if (src.includes("bgaming-game-event")) return src;
+  return src.includes("</body>")
+    ? src.replace("</body>", `${ROUND_EVENT_FORWARDER}</body>`)
+    : `${src}${ROUND_EVENT_FORWARDER}`;
+}
+
 function fallbackShell(opts: {
   gameId: string;
   playToken: string;
@@ -165,7 +191,8 @@ const bgamingShell: ShellFetcher = async (meta, playToken, origin) => {
     // The game reads its api url from `window.__OPTIONS__`: point it at our
     // `/bg` broker with the token riding alongside (an iframe cannot set
     // headers, same Worker rationale as Thunderkick).
-    return bgamingLegs.rewriteBgamingApi(html, origin, playToken);
+    const reaimed = bgamingLegs.rewriteBgamingApi(html, origin, playToken);
+    return reaimed === null ? null : injectRoundEventForwarder(reaimed);
   } finally {
     clearTimeout(timer);
   }

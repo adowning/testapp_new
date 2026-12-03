@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { injectBaseTag } from "../src/play";
+import { injectBaseTag, injectRoundEventForwarder, ROUND_EVENT_FORWARDER } from "../src/play";
 
 const SHELL = `<!DOCTYPE html><html lang="en"><head>
 <meta charset="utf-8"/><title>Esqueleto Explosivo</title>
@@ -36,5 +36,31 @@ describe("injectBaseTag", () => {
   test("never adds a second base tag", () => {
     const once = injectBaseTag(SHELL);
     expect(injectBaseTag(once)).toBe(once);
+  });
+});
+
+describe("injectRoundEventForwarder", () => {
+  test("appends the forwarder before </body>, exactly once", () => {
+    const shell = "<html><head></head><body><canvas></canvas></body></html>";
+    const out = injectRoundEventForwarder(shell);
+    expect(out).toContain(ROUND_EVENT_FORWARDER);
+    expect(out.indexOf(ROUND_EVENT_FORWARDER)).toBeLessThan(out.indexOf("</body>"));
+    expect(out.replace(shell.replace("</body>", ""), "")).toContain("bgaming-game-event");
+    expect(injectRoundEventForwarder(out)).toBe(out);
+  });
+
+  test("forwards round lifecycle timing only, never amounts", () => {
+    expect(ROUND_EVENT_FORWARDER).toContain("trackGameEventListeners");
+    expect(ROUND_EVENT_FORWARDER).toContain("pre_play");
+    expect(ROUND_EVENT_FORWARDER).toContain("finish_round_animations");
+    expect(ROUND_EVENT_FORWARDER).toContain("bgaming-game-event");
+    expect(ROUND_EVENT_FORWARDER).not.toContain("amount");
+    expect(ROUND_EVENT_FORWARDER).not.toContain("balance");
+    expect(ROUND_EVENT_FORWARDER).not.toContain("winMinor");
+    expect(ROUND_EVENT_FORWARDER).not.toContain('"win"');
+  });
+
+  test("shells without a body tag still get the forwarder", () => {
+    expect(injectRoundEventForwarder("<html></html>")).toBe(`<html></html>${ROUND_EVENT_FORWARDER}`);
   });
 });

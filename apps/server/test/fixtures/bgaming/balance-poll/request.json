@@ -1,0 +1,8 @@
+{
+  "method": "POST",
+  "url": "https://demo.bgaming-network.com/api/BonanzaBillion/2366912/01a21265-66c9-7cbc-814e-815e690eb9bf",
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": "{\"command\":\"init\",\"options\":{\"balance\":true},\"extra_data\":{\"round_series_id\":1795604965685}}"
+}

@@ -29,11 +29,17 @@ export type RewritablePath = (typeof REWRITABLE_PATHS)[number];
  * `balanceMinor` is OUR wallet after this round posted.
  * Slots: `balance.wallet = balance`, `balance.game = win` (the in-game meter
  * shows the last win); Plinko: scalar `balance = balance`.
+ * Balance-sync rounds (`reason: "balance.sync"`, from init-shaped replies)
+ * rewrite the wallet only — zeroing the game meter on a poll would wipe the
+ * last-win display the game is still showing.
  */
 export function rewrite(round: NormalizedRound, balanceMinor: Minor): BalancePatch[] {
   assertWinWithinBalance(round.winMinor, balanceMinor);
   if (round.gameId === "Plinko") {
     return [{ path: "balance", value: String(balanceMinor) }];
+  }
+  if (round.reason === "balance.sync") {
+    return [{ path: "balance.wallet", value: String(balanceMinor) }];
   }
   return [
     { path: "balance.wallet", value: String(balanceMinor) },

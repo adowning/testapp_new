@@ -10,11 +10,21 @@ export interface SocketLike {
 }
 
 export interface Hub {
-  broadcastBalance(userId: string, balanceMinor: number): void;
+  broadcastBalance(userId: string, balanceMinor: number, details?: BalanceDetails): void;
   broadcastProgression(
     userId: string,
     payload: { xp: number; level: number; leveledUp: boolean },
   ): void;
+}
+
+/**
+ * What the credited round won — lets the client stage the header (deduct the
+ * stake at once, count the win in when the game's celebration ends) instead
+ * of flashing the full balance the instant the round books.
+ */
+export interface BalanceDetails {
+  winMinor: number;
+  roundId: string;
 }
 
 export interface HubState extends Hub {
@@ -57,8 +67,12 @@ export function createHub(): HubState {
     socketCount(userId: string): number {
       return byUser.get(userId)?.size ?? 0;
     },
-    broadcastBalance(userId: string, balanceMinor: number): void {
-      send(userId, { type: "balance_change", balance: balanceMinor });
+    broadcastBalance(userId: string, balanceMinor: number, details?: BalanceDetails): void {
+      send(userId, {
+        type: "balance_change",
+        balance: balanceMinor,
+        ...(details ? { winMinor: details.winMinor, roundId: details.roundId } : {}),
+      });
     },
     broadcastProgression(
       userId: string,

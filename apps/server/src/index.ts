@@ -78,7 +78,7 @@ export function stripPathToken(inboundUrl: string): { token: string | null; url:
   return { token, url: `${parsed.origin}/${prefix}${rest}${parsed.search}` };
 }
 
-function buildServer(app: App): Hono {
+export function buildServer(app: App): Hono {
   const guard = authMiddleware(app);
   const server = new Hono();
 

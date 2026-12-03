@@ -32,6 +32,23 @@ describe("hub", () => {
     expect(JSON.parse(alice[1]!)).toEqual({ type: "progression", xp: 42, level: 2, leveledUp: true });
   });
 
+  it("carries the round win on balance frames when given", () => {
+    const hub = createHub();
+    const frames: string[] = [];
+    hub.add("u1", socket(frames));
+
+    hub.broadcastBalance("u1", 5000, { winMinor: 120, roundId: "r-9" });
+    hub.broadcastBalance("u1", 5000);
+
+    expect(JSON.parse(frames[0]!)).toEqual({
+      type: "balance_change",
+      balance: 5000,
+      winMinor: 120,
+      roundId: "r-9",
+    });
+    expect(JSON.parse(frames[1]!)).toEqual({ type: "balance_change", balance: 5000 });
+  });
+
   it("isolates a dead socket so the others still get the frame", () => {
     const hub = createHub();
     const live: string[] = [];

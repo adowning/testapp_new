@@ -573,7 +573,14 @@ export function buildGameRoutes(app: App, authGuard: ReturnType<typeof import(".
 
     const legs = restLegs.get(meta.providerId);
     if (!legs?.captureContinue) {
-      return c.json({ error: "continuations not modelled for this game" } as const, 422);
+      // No continuation vocabulary observed for this provider (BGaming's
+      // single endpoint has no settle/continue command — bonus legs, if they
+      // exist, arrive as further `spin`/`play` legs through the game ingress
+      // and book there). Still 422: the caller must not retry as a spin.
+      return c.json(
+        { error: `continuations not modelled for provider "${meta.providerId}"` } as const,
+        422,
+      );
     }
 
     const origin = new URL(c.req.url).origin;
