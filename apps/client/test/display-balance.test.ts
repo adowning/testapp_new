@@ -6,12 +6,16 @@
 import { describe, expect, test } from "bun:test";
 import {
   emptyStage,
+  isBigWin,
   stagePush,
   stageRelease,
   stageRoundFinish,
   stageRoundStart,
   stageShown,
+  stageTailMs,
   STAGE_RELEASE_TIMEOUT_MS,
+  TK_BIG_WIN_EXTRA_MS,
+  TK_BIG_WIN_MULTIPLE,
   TK_PRESENTATION_TAIL_MS,
 } from "../src/lib/displayBalance";
 
@@ -79,5 +83,49 @@ describe("staging lifecycle", () => {
 
   test("thunderkick tail matches the measured presentation (~3.5s past reel stop)", () => {
     expect(TK_PRESENTATION_TAIL_MS).toBe(3_500);
+  });
+});
+
+describe("big-win tail", () => {
+  test("big wins take the base tail plus the agreed extra", () => {
+    expect(TK_BIG_WIN_MULTIPLE).toBe(10);
+    expect(TK_BIG_WIN_EXTRA_MS).toBe(3_000);
+    expect(stageTailMs(emptyStage())).toBe(TK_PRESENTATION_TAIL_MS);
+    const big = stagePush(stageRoundStart(emptyStage()), 1000, 100);
+    expect(stageTailMs(big)).toBe(TK_PRESENTATION_TAIL_MS + TK_BIG_WIN_EXTRA_MS);
+  });
+
+  test("flags wins at or above ten times the stake", () => {
+    expect(isBigWin(1000, 100)).toBe(true);
+    expect(isBigWin(5000, 100)).toBe(true);
+    expect(isBigWin(999, 100)).toBe(false);
+    expect(isBigWin(0, 100)).toBe(false);
+  });
+
+  test("needs a sane stake: none, zero, or malformed never counts as big", () => {
+    for (const stake of [null, 0, -100, 2.5, Number.NaN]) {
+      expect(isBigWin(10_000, stake)).toBe(false);
+    }
+  });
+
+  test("small wins withhold without the big flag", () => {
+    const s = stagePush(stageRoundStart(emptyStage()), 280, 100);
+    expect(s.withheld).toBe(280);
+    expect(s.big).toBe(false);
+    expect(stageTailMs(s)).toBe(TK_PRESENTATION_TAIL_MS);
+  });
+
+  test("big flag clears on release and on finish", () => {
+    const big = stagePush(stageRoundStart(emptyStage()), 1000, 100);
+    expect(big.big).toBe(true);
+    expect(stageRelease(big)).toEqual(emptyStage());
+    expect(stageRoundFinish(big).big).toBe(false);
+    expect(stageShown(2000, stageRoundFinish(big))).toBe(2000);
+  });
+
+  test("a later small push replaces a big hold", () => {
+    let s = stagePush(stageRoundStart(emptyStage()), 1000, 100);
+    s = stagePush({ ...s }, 50, 100);
+    expect(s).toEqual({ inflight: 1, withheld: 50, big: false });
   });
 });

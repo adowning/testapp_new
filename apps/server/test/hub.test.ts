@@ -37,13 +37,14 @@ describe("hub", () => {
     const frames: string[] = [];
     hub.add("u1", socket(frames));
 
-    hub.broadcastBalance("u1", 5000, { winMinor: 120, roundId: "r-9" });
+    hub.broadcastBalance("u1", 5000, { winMinor: 120, stakeMinor: 100, roundId: "r-9" });
     hub.broadcastBalance("u1", 5000);
 
     expect(JSON.parse(frames[0]!)).toEqual({
       type: "balance_change",
       balance: 5000,
       winMinor: 120,
+      stakeMinor: 100,
       roundId: "r-9",
     });
     expect(JSON.parse(frames[1]!)).toEqual({ type: "balance_change", balance: 5000 });

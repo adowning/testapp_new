@@ -127,6 +127,7 @@ export class Gateway {
       if (round.terminal && !settlement.duplicate) {
         this.deps.hub.broadcastBalance(userId, settlement.balanceAfter, {
           winMinor: round.winMinor,
+          stakeMinor: round.stakeMinor,
           roundId: round.roundId,
         });
         if (progressionFrame) {

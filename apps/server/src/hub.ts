@@ -20,10 +20,13 @@ export interface Hub {
 /**
  * What the credited round won — lets the client stage the header (deduct the
  * stake at once, count the win in when the game's celebration ends) instead
- * of flashing the full balance the instant the round books.
+ * of flashing the full balance the instant the round books. The stake rides
+ * along so the client can spot a big win (multiple of stake) and run the
+ * long celebration tail for it.
  */
 export interface BalanceDetails {
   winMinor: number;
+  stakeMinor: number;
   roundId: string;
 }
 
@@ -71,7 +74,9 @@ export function createHub(): HubState {
       send(userId, {
         type: "balance_change",
         balance: balanceMinor,
-        ...(details ? { winMinor: details.winMinor, roundId: details.roundId } : {}),
+        ...(details
+          ? { winMinor: details.winMinor, stakeMinor: details.stakeMinor, roundId: details.roundId }
+          : {}),
       });
     },
     broadcastProgression(

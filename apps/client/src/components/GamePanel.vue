@@ -12,10 +12,9 @@ import { computed, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
 import type { GameT } from "@rgs/shared";
 
 import { bootHandshakeFor, launchGameReply, parseBgamingRoundEvent, parseShellMessage, parseThunderkickRoundEvent, startGameCommand } from "../lib/gameHandshake";
-import { TK_PRESENTATION_TAIL_MS } from "../lib/displayBalance";
+import { cancelStagedRelease, roundFinished, roundStarted, spin, state, tkLegEnded } from "../stores/session";
 import { parseMinorInput } from "../money";
 import type { PlaySession } from "../stores/session";
-import { cancelStagedRelease, roundFinished, roundStarted, scheduleStagedRelease, spin, state } from "../stores/session";
 
 const props = defineProps<{
   game: GameT;
@@ -85,7 +84,7 @@ function onShellMessage(event: MessageEvent): void {
     } else if (roundEvent === "spinstarted") {
       cancelStagedRelease();
     } else if (roundEvent === "spinended") {
-      scheduleStagedRelease(TK_PRESENTATION_TAIL_MS);
+      tkLegEnded();
     } else if (roundEvent === "finish") {
       cancelStagedRelease();
       roundFinished();

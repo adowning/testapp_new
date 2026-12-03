@@ -23,10 +23,12 @@ export interface StageState {
   inflight: number;
   /** Win currently withheld from display, or null when showing truth. */
   withheld: Minor | null;
+  /** The withheld win cleared the big-win multiple: run the long tail. */
+  big: boolean;
 }
 
 export function emptyStage(): StageState {
-  return { inflight: 0, withheld: null };
+  return { inflight: 0, withheld: null, big: false };
 }
 
 /**
@@ -41,11 +43,27 @@ export const STAGE_RELEASE_TIMEOUT_MS = 25_000;
  * (no `roundended`/`wpcomplete` on wins or losses, vanilla or S1), so the
  * header releases this long after the last `spinended`. Measured ~3.5s from
  * final reel stop to cash settle on a small Esqueleto win; big-win
- * celebrations may outlast it and release slightly early (bounded: still
- * seconds later than instant-at-response). Each new `spinstarted` cancels a
- * pending tail, so respin chains release once, at the end.
+ * celebrations may outlast it, hence the big-win extra below. Each new leg
+ * cancels a pending tail, so respin chains release once, at the end.
  */
 export const TK_PRESENTATION_TAIL_MS = 3_500;
+
+/** A win at or above this multiple of the stake outlasts the base tail. */
+export const TK_BIG_WIN_MULTIPLE = 10;
+
+/**
+ * Big-win extra tail: no end-of-celebration event exists in the shell
+ * vocabulary (identical eventids on wins up to 2.8x observed live), so a
+ * big win holds B-S this much past the base tail instead of flashing
+ * truth mid-celebration.
+ */
+export const TK_BIG_WIN_EXTRA_MS = 3_000;
+
+/**
+ * REST-panel win delay: REST spins drive no game animation, so the win
+ * counts in on this fixed timer after the response deducts the stake.
+ */
+export const REST_WIN_DELAY_MS = 3_500;
 
 /** The header number: truth minus any withheld win, floored at zero. */
 export function stageShown(truth: Minor, s: StageState): Minor {
@@ -55,31 +73,55 @@ export function stageShown(truth: Minor, s: StageState): Minor {
 
 /** An in-game round started animating. */
 export function stageRoundStart(s: StageState): StageState {
-  return { inflight: s.inflight + 1, withheld: s.withheld };
+  return { inflight: s.inflight + 1, withheld: s.withheld, big: s.big };
 }
 
 /** An in-game round finished celebrating; release the hold when none remain. */
 export function stageRoundFinish(s: StageState): StageState {
   const inflight = Math.max(0, s.inflight - 1);
-  return { inflight, withheld: inflight === 0 ? null : s.withheld };
+  const released = inflight === 0;
+  return { inflight, withheld: released ? null : s.withheld, big: released ? false : s.big };
+}
+
+/**
+ * Thunderkick release delay for the current hold: big wins run the base
+ * tail plus the big-win extra, everything else the measured base tail.
+ */
+export function stageTailMs(s: StageState): number {
+  return s.big ? TK_PRESENTATION_TAIL_MS + TK_BIG_WIN_EXTRA_MS : TK_PRESENTATION_TAIL_MS;
+}
+
+/** A win at/above the big-win multiple of its stake — needs a stake to say. */
+export function isBigWin(winMinor: number, stakeMinor: number | null): boolean {
+  return (
+    stakeMinor !== null &&
+    Number.isSafeInteger(stakeMinor) &&
+    stakeMinor > 0 &&
+    winMinor >= stakeMinor * TK_BIG_WIN_MULTIPLE
+  );
 }
 
 /**
  * A `balance_change` push arrived. A positive win while a round is in flight
  * is held for the finish signal; anything else (losses, idle pushes,
- * malformed wins) shows truth at once.
+ * malformed wins) shows truth at once. The stake rides along so a big win
+ * can take the long tail; without one every win takes the base tail.
  */
-export function stagePush(s: StageState, winMinor: number | null): StageState {
+export function stagePush(
+  s: StageState,
+  winMinor: number | null,
+  stakeMinor: number | null = null,
+): StageState {
   if (
     typeof winMinor === "number" && Number.isSafeInteger(winMinor) && winMinor > 0 &&
     s.inflight > 0
   ) {
-    return { inflight: s.inflight, withheld: winMinor };
+    return { inflight: s.inflight, withheld: winMinor, big: isBigWin(winMinor, stakeMinor) };
   }
-  return { inflight: s.inflight, withheld: null };
+  return { inflight: s.inflight, withheld: null, big: false };
 }
 
 /** Drop all staging (timeout, panel close, logout, game switch): show truth. */
 export function stageRelease(s: StageState): StageState {
-  return { inflight: 0, withheld: null };
+  return { inflight: 0, withheld: null, big: false };
 }

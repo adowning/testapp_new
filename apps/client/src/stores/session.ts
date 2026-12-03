@@ -16,12 +16,16 @@ import { api, getToken, setToken, restFetch, unwrap, ApiError } from "../api";
 import type { Payload } from "../api";
 import {
   emptyStage,
+  REST_WIN_DELAY_MS,
   stagePush,
   stageRelease,
   stageRoundFinish,
   stageRoundStart,
   stageShown,
+  stageTailMs,
   STAGE_RELEASE_TIMEOUT_MS,
+  TK_BIG_WIN_EXTRA_MS,
+  TK_PRESENTATION_TAIL_MS,
   type StageState,
 } from "../lib/displayBalance";
 import {
@@ -138,15 +142,50 @@ export function scheduleStagedRelease(delayMs: number): void {
     roundFinished();
   }, delayMs);
 }
+/** A Thunderkick leg ended: run the base tail, or the long one on a big win. */
+export function tkLegEnded(): void {
+  scheduleStagedRelease(stageTailMs(state.stage));
+}
 
 export function cancelStagedRelease(): void {
   clearTailTimer();
+}
+
+/**
+ * REST-panel round timing (no shell events exist here): each spin pairs one
+ * start with one delayed finish, so rapid spins converge to the latest truth
+ * within the delay past the last response — never a stranded hold.
+ */
+let restTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearRestTimer(): void {
+  if (restTimer !== null) {
+    clearTimeout(restTimer);
+    restTimer = null;
+  }
+}
+
+export function restSpinStart(): void {
+  if (restTimer !== null) {
+    clearRestTimer();
+    roundFinished();
+  }
+  roundStarted();
+}
+
+export function restSpinSettled(delayMs: number = REST_WIN_DELAY_MS): void {
+  clearRestTimer();
+  restTimer = setTimeout(() => {
+    restTimer = null;
+    roundFinished();
+  }, delayMs);
 }
 
 /** Drop all staging and show truth (timeout, panel close, logout, switch). */
 export function releaseStage(): void {
   clearReleaseTimer();
   clearTailTimer();
+  clearRestTimer();
   state.stage = stageRelease(state.stage);
 }
 
@@ -154,15 +193,22 @@ export function releaseStage(): void {
  * Fold a `balance_change` push into the wallet view. The push balance is
  * authoritative settlement output, so it lands directly (no wait for the
  * `loadMe` round-trip); the staging rule then decides whether the header
- * shows it at once or holds the win back for the finish signal.
+ * shows it at once or holds the win back for the finish signal. A big-win
+ * push stretches a pending Thunderkick tail by the big-win extra.
  */
-export function applyPushBalance(balanceMinor: number | null, winMinor: number | null): void {
+export function applyPushBalance(
+  balanceMinor: number | null,
+  winMinor: number | null,
+  stakeMinor: number | null = null,
+): void {
   if (balanceMinor !== null && state.user !== null) {
     state.user.balanceMinor = balanceMinor;
   }
-  state.stage = stagePush(state.stage, winMinor);
+  state.stage = stagePush(state.stage, winMinor, stakeMinor);
+  if (state.stage.big && tailTimer !== null) {
+    scheduleStagedRelease(TK_PRESENTATION_TAIL_MS + TK_BIG_WIN_EXTRA_MS);
+  }
 }
-
 function pushMinor(frame: Record<string, unknown>, key: string): number | null {
   const v = frame[key];
   return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
@@ -184,7 +230,7 @@ onNotificationFrame((frame: unknown) => {
     // store, so a push refreshes the wallet AND the history behind it. Data
     // refreshes at once; the header number stages behind any animation.
     const push = frame as Record<string, unknown>;
-    applyPushBalance(pushMinor(push, "balance"), pushMinor(push, "winMinor"));
+    applyPushBalance(pushMinor(push, "balance"), pushMinor(push, "winMinor"), pushMinor(push, "stakeMinor"));
     void loadMe().catch(() => undefined);
     void loadHistory().catch(() => undefined);
   } else if (type === "progression") {
@@ -336,6 +382,10 @@ export interface SpinRequest {
  */
 export async function spin(gameId: string, request: SpinRequest = {}): Promise<void> {
   state.spinning = true;
+  // REST spins stage like in-game ones: the stake deducts at once (the push
+  // withholds the win while a round is in flight), then the win counts in
+  // on the fixed delay — no shell animation exists to wait for here.
+  restSpinStart();
   clearError();
   try {
     const res = await restFetch(`/rest/spin/${encodeURIComponent(gameId)}`, {
@@ -349,6 +399,7 @@ export async function spin(gameId: string, request: SpinRequest = {}): Promise<v
   } catch (err) {
     fail(err, "spin failed");
   } finally {
+    restSpinSettled();
     state.spinning = false;
   }
 }
