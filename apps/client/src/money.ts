@@ -16,11 +16,3 @@ export function formatMinor(minor: Minor, currency = "EUR"): string {
   const frac = digits.slice(digits.length - 2);
   return `${negative ? "-" : ""}${whole}.${frac} ${currency}`;
 }
-
-/** Text input → minor units. Returns null for anything that isn't whole cents. */
-export function parseMinorInput(raw: string): Minor | null {
-  const text = raw.trim();
-  if (!/^\d+$/.test(text)) return null;
-  const value = Number(text);
-  return Number.isSafeInteger(value) ? value : null;
-}

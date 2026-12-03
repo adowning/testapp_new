@@ -99,13 +99,6 @@ describe("authed api calls send the Authorization header", () => {
     expect(authOf(seen[0]?.init ?? {})).toBe("Bearer test-token-123");
   });
 
-  it("restFetch() still sends Bearer token (plain-REST path)", async () => {
-    const { restFetch } = await import("../src/api");
-    await restFetch("/rest/spin/game-1", { method: "POST", body: "{}" });
-    expect(seen).toHaveLength(1);
-    expect(authOf(seen[0]?.init ?? {})).toBe("Bearer test-token-123");
-  });
-
   it("sends no Authorization header when logged out", async () => {
     setToken(null);
     await api.me();

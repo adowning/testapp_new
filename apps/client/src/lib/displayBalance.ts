@@ -65,12 +65,6 @@ export const TK_BIG_WIN_MULTIPLE = 10;
  */
 export const TK_BIG_WIN_EXTRA_MS = 3_000;
 
-/**
- * REST-panel win delay: REST spins drive no game animation, so the win
- * counts in on this fixed timer after the response deducts the stake.
- */
-export const REST_WIN_DELAY_MS = 3_500;
-
 /** The header number: truth minus any held stake and withheld win, floored at zero. */
 export function stageShown(truth: Minor, s: StageState): Minor {
   if (s.withheld === null && s.heldStake === 0) return truth;

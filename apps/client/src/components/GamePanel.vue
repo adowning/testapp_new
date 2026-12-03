@@ -1,19 +1,18 @@
 <script setup vapor lang="ts">
 /**
- * Slot panel: the launcher iframe plus the REST spin controls.
- *
- * The spin deliberately uses plain REST (`store.spin`), not the typed client —
- * this is exactly the call a slot game issues, so keeping it untyped is the
- * point. The iframe points at the proxy's `/play/:gameId` shell; Thunderkick
+* Slot panel: the launcher iframe for the selected game.
+*
+* Spins come only from the game's own UI inside the iframe (true player
+* experience). The shell never places its own spin. The iframe points at
+* the proxy's `/play/:gameId` shell; Thunderkick
  * shells get the `deferredready`/`launchgame` boot dance, BGaming games boot
  * themselves from their rewritten `window.__OPTIONS__` (see `gameHandshake`).
  */
-import { computed, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
+import { computed, onMounted, onUnmounted, useTemplateRef } from "vue";
 import type { GameT } from "@rgs/shared";
 
 import { bootHandshakeFor, launchGameReply, parseBgamingRoundEvent, parseShellMessage, parseThunderkickRoundEvent, startGameCommand } from "../lib/gameHandshake";
-import { cancelStagedRelease, roundFinished, roundStarted, spin, state, tkLegEnded } from "../stores/session";
-import { parseMinorInput } from "../money";
+import { cancelStagedRelease, roundFinished, roundStarted, state, tkLegEnded } from "../stores/session";
 import type { PlaySession } from "../stores/session";
 
 const props = defineProps<{
@@ -23,24 +22,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{ (event: "close"): void }>();
 
-const stakeText = ref("100");
-
-const stakeMinor = computed(() => parseMinorInput(stakeText.value));
-const stakeInvalid = computed(() => stakeMinor.value === null);
-/**
- * Plinko-only options; the server defaults (low / 8 rows) apply when untouched.
- * Local id check, not the provider's `isPlinkoGame`: the client imports types
- * only from `@rgs/shared` (its barrel includes node-only modules the browser
- * build cannot bundle), so the wire predicate stays server-side.
- */
-const isPlinko = computed(() => props.game.id === "Plinko");
-const riskLevel = ref<"low" | "medium" | "high">("low");
-const rowsText = ref("8");
-const rowsValue = computed(() => {
-  const n = Number(rowsText.value);
-  return Number.isSafeInteger(n) && n >= 8 && n <= 16 ? n : null;
-});
-const rowsInvalid = computed(() => isPlinko.value && rowsValue.value === null);
 /** Only Thunderkick shells need the postMessage boot dance. */
 const needsHandshake = bootHandshakeFor(props.game.providerId) === "thunderkick";
 /** `playUrl` comes back relative; resolve it against wherever we're served from. */
@@ -105,30 +86,6 @@ function onShellMessage(event: MessageEvent): void {
 onMounted(() => window.addEventListener("message", onShellMessage));
 onUnmounted(() => window.removeEventListener("message", onShellMessage));
 
-async function doSpin(): Promise<void> {
-  const stake = stakeMinor.value;
-  await spin(props.game.id, {
-    stakeMinor: stake ?? undefined,
-    ...(isPlinko.value ? { riskLevel: riskLevel.value, rows: rowsValue.value ?? undefined } : {}),
-  }).catch(() => undefined);
-}
-
-function onStakeInput(event: Event): void {
-  const target = event.target;
-  if (target instanceof HTMLInputElement) stakeText.value = target.value;
-}
-
-function onRowsInput(event: Event): void {
-  const target = event.target;
-  if (target instanceof HTMLInputElement) rowsText.value = target.value;
-}
-
-function onRiskInput(event: Event): void {
-  const target = event.target;
-  if (target instanceof HTMLSelectElement && (target.value === "low" || target.value === "medium" || target.value === "high")) {
-    riskLevel.value = target.value;
-  }
-}
 </script>
 
 <template>
@@ -147,39 +104,6 @@ function onRiskInput(event: Event): void {
       playUrl: <a :href="frameSrc" target="_blank" rel="noreferrer">{{ props.session.playUrl }}</a>
     </p>
 
-    <div class="controls">
-      <label>
-        <span>Stake (minor units)</span>
-        <input :value="stakeText" inputmode="numeric" @input="onStakeInput" />
-      </label>
-
-      <label v-if="isPlinko">
-        <span>Risk</span>
-        <select :value="riskLevel" @input="onRiskInput">
-          <option value="low">low</option>
-          <option value="medium">medium</option>
-          <option value="high">high</option>
-        </select>
-      </label>
-
-      <label v-if="isPlinko">
-        <span>Rows (8–16)</span>
-        <input :value="rowsText" inputmode="numeric" @input="onRowsInput" />
-      </label>
-
-      <button class="primary" type="button" :disabled="stakeInvalid || rowsInvalid || state.spinning" @click="doSpin">
-        {{ state.spinning ? "Spinning…" : "Spin (REST)" }}
-      </button>
-    </div>
-
-    <p v-if="stakeInvalid" class="error">Stake must be a whole number of minor units.</p>
-    <p v-if="rowsInvalid" class="error">Rows must be a whole number from 8 to 16.</p>
-    <p v-if="state.error !== null" class="error">{{ state.error }}</p>
-
-    <details v-if="state.lastSpin !== null">
-      <summary>Last response</summary>
-      <pre>{{ state.lastSpin }}</pre>
-    </details>
   </section>
 </template>
 
@@ -245,57 +169,10 @@ button.ghost {
   color: #38bdf8;
 }
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 12px;
-}
-
-label {
-  display: grid;
-  gap: 4px;
-  font-size: 12px;
-  color: #cbd5e1;
-}
-
-input {
-  width: 140px;
-  padding: 8px 10px;
-  border: 1px solid #334060;
-  border-radius: 6px;
-  background: #0b1120;
-  color: #e2e8f0;
-  font: inherit;
-}
-
-button.primary {
-  padding: 9px 14px;
-  border: 0;
-  border-radius: 6px;
-  background: #3b82f6;
-  color: white;
-  cursor: pointer;
-}
-
-button.primary:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
 .error {
   margin: 0;
   color: #fca5a5;
   font-size: 13px;
 }
 
-pre {
-  max-height: 200px;
-  margin: 0;
-  padding: 8px;
-  overflow: auto;
-  border-radius: 6px;
-  background: #060b16;
-  font-size: 11px;
-}
 </style>

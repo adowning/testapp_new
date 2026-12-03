@@ -1,7 +1,7 @@
 /**
- * Store staging transitions: REST spins deduct at once and count the win in
- * on the fixed delay; rapid spins converge to the latest truth; big-win
- * pushes stretch a pending Thunderkick tail.
+* Store staging transitions: the header stages pushes against shell events
+* and converges on release; rapid stages never strand a hold; big-win
+* pushes stretch a pending Thunderkick tail.
  *
  * The store module is loaded dynamically on purpose: it pulls the typed API
  * client, which reads `window`/`localStorage` at import time, so the stubs
@@ -40,53 +40,6 @@ beforeEach(() => {
 afterEach(() => {
   store.releaseStage();
   jest.useRealTimers();
-});
-
-describe("REST-panel staging", () => {
-  test("a winning spin shows B-S at once, truth after the delay", () => {
-    store.restSpinStart();
-    // The push is authoritative settlement: B-S+W lands, win withheld.
-    store.applyPushBalance(499_100, 200);
-    expect(store.displayBalance.value).toBe(498_900);
-
-    store.restSpinSettled();
-    jest.advanceTimersByTime(pure.REST_WIN_DELAY_MS - 1);
-    expect(store.displayBalance.value).toBe(498_900);
-    jest.advanceTimersByTime(1);
-    expect(store.displayBalance.value).toBe(499_100);
-  });
-
-  test("a losing spin shows B-S immediately, as today", () => {
-    store.restSpinStart();
-    store.applyPushBalance(498_900, 0);
-    expect(store.displayBalance.value).toBe(498_900);
-    store.restSpinSettled();
-    jest.advanceTimersByTime(pure.REST_WIN_DELAY_MS);
-    expect(store.displayBalance.value).toBe(498_900);
-  });
-
-  test("rapid spins never strand a hold: latest truth wins", () => {
-    store.restSpinStart();
-    store.applyPushBalance(499_100, 200);
-    store.restSpinSettled();
-    // Second spin starts before the first delay fires: the first hold
-    // closes, the second takes over.
-    store.restSpinStart();
-    store.applyPushBalance(498_300, 0);
-    store.restSpinSettled();
-    jest.advanceTimersByTime(pure.REST_WIN_DELAY_MS);
-    expect(store.displayBalance.value).toBe(498_300);
-    expect(store.state.stage).toEqual(pure.emptyStage());
-  });
-
-  test("a spin with no push still converges on its timer", () => {
-    store.restSpinStart();
-    store.state.user!.balanceMinor = 499_000;
-    store.restSpinSettled();
-    jest.advanceTimersByTime(pure.REST_WIN_DELAY_MS);
-    expect(store.displayBalance.value).toBe(499_000);
-    expect(store.state.stage).toEqual(pure.emptyStage());
-  });
 });
 
 describe("big-win tail stretch", () => {

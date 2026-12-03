@@ -4,9 +4,8 @@
  * inferred types — change a route on the server and this file breaks the build
  * until it's updated. No hand-written request/response shapes anywhere.
  *
- * Game traffic deliberately does NOT use this: a slot game can't import a
- * typed client, so it talks plain REST at `/rest/**` and `/tk/**` (see
- * `restFetch` below).
+* Game traffic deliberately does NOT use this: a slot game can't import a
+* typed client, so it talks plain REST at `/rest/**` and `/tk/**`.
  */
 
 import { hc } from "hono/client";
@@ -71,24 +70,6 @@ export const api = {
     return client.meta.providers.$get();
   },
 };
-
-
-/**
- * Plain REST for anything game-shaped. Deliberately untyped on the wire: this
- * is the surface a slot game (or the `/rest/spin/:gameId` demo trigger) speaks.
- * Returns the raw `Response` — a provider envelope can be anything, and we
- * inspect it rather than pretend to have a type for it.
- */
-export async function restFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(`${BASE}${path}`, {
-    ...init,
-    headers: {
-      "content-type": "application/json",
-      ...authorized().header,
-      ...(init.headers ?? {}),
-    },
-  });
-}
 
 export class ApiError extends Error {
   constructor(

@@ -12,11 +12,10 @@
 
 import { computed, reactive } from "vue";
 import type { GameT, HistoryOutputT, PlayerProgressionT, SessionUserT } from "@rgs/shared";
-import { api, getToken, setToken, restFetch, unwrap, ApiError } from "../api";
+import { api, getToken, setToken, unwrap, ApiError } from "../api";
 import type { Payload } from "../api";
 import {
   emptyStage,
-  REST_WIN_DELAY_MS,
   stagePush,
   stageRelease,
   stageRoundFinish,
@@ -61,10 +60,7 @@ export interface SessionState {
   session: PlaySession | null;
   progression: PlayerProgressionT | null;
   history: readonly HistoryRound[];
-  /** Raw provider-shaped spin response, kept for inspection only. */
-  lastSpin: string | null;
   loading: boolean;
-  spinning: boolean;
   error: string | null;
   /** Header staging: which in-game rounds are animating + any withheld win. */
   stage: StageState;
@@ -78,9 +74,7 @@ export const state = reactive<SessionState>({
   session: null,
   progression: null,
   history: [],
-  lastSpin: null,
   loading: false,
-  spinning: false,
   error: null,
   stage: emptyStage(),
 });
@@ -158,41 +152,10 @@ export function cancelStagedRelease(): void {
   clearTailTimer();
 }
 
-/**
- * REST-panel round timing (no shell events exist here): each spin pairs one
- * start with one delayed finish, so rapid spins converge to the latest truth
- * within the delay past the last response — never a stranded hold.
- */
-let restTimer: ReturnType<typeof setTimeout> | null = null;
-
-function clearRestTimer(): void {
-  if (restTimer !== null) {
-    clearTimeout(restTimer);
-    restTimer = null;
-  }
-}
-
-export function restSpinStart(): void {
-  if (restTimer !== null) {
-    clearRestTimer();
-    roundFinished();
-  }
-  roundStarted();
-}
-
-export function restSpinSettled(delayMs: number = REST_WIN_DELAY_MS): void {
-  clearRestTimer();
-  restTimer = setTimeout(() => {
-    restTimer = null;
-    roundFinished();
-  }, delayMs);
-}
-
 /** Drop all staging and show truth (timeout, panel close, logout, switch). */
 export function releaseStage(): void {
   clearReleaseTimer();
   clearTailTimer();
-  clearRestTimer();
   state.stage = stageRelease(state.stage);
 }
 
@@ -322,7 +285,6 @@ export async function logout(): Promise<void> {
     state.selectedGameId = null;
     state.progression = null;
     state.history = [];
-    state.lastSpin = null;
     setToken(null);
   }
 }
@@ -375,7 +337,6 @@ export function closePanel(): void {
   releaseStage();
   state.selectedGameId = null;
   state.session = null;
-  state.lastSpin = null;
 }
 
 /* ------------------------------------------------------------------ player */
@@ -387,41 +348,4 @@ export async function loadProgression(): Promise<void> {
 export async function loadHistory(): Promise<void> {
   const data = await unwrap<HistoryResponse>(await api.history());
   state.history = data.rounds;
-}
-
-export interface SpinRequest {
-  /** Whole minor units; omitted when the input is empty (server picks default). */
-  stakeMinor?: number;
-  /** Plinko-only; omitted for slots (server ignores them there). */
-  riskLevel?: "low" | "medium" | "high";
-  rows?: number;
-}
-
-/**
- * Game-shaped spin: plain REST, deliberately not the typed surface. Afterwards
- * wallet and progression are refreshed through `/rpc` so the loyalty engine's
- * output is visible immediately.
- */
-export async function spin(gameId: string, request: SpinRequest = {}): Promise<void> {
-  state.spinning = true;
-  // REST spins stage like in-game ones: the stake deducts at once (the push
-  // withholds the win while a round is in flight), then the win counts in
-  // on the fixed delay — no shell animation exists to wait for here.
-  restSpinStart();
-  clearError();
-  try {
-    const res = await restFetch(`/rest/spin/${encodeURIComponent(gameId)}`, {
-      method: "POST",
-      body: JSON.stringify(request),
-    });
-    const text = await res.text();
-    state.lastSpin = text;
-    if (!res.ok) throw new ApiError(text === "" ? `HTTP ${String(res.status)}` : text, res.status);
-    await Promise.all([loadMe(), loadProgression(), loadHistory()]);
-  } catch (err) {
-    fail(err, "spin failed");
-  } finally {
-    restSpinSettled();
-    state.spinning = false;
-  }
 }
