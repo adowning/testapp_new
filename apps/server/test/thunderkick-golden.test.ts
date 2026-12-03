@@ -152,6 +152,47 @@ describe("thunderkick goldens (harvested)", () => {
     expect(await stores.ledger.balance(DEMO_USER_ID)).toBe(DEMO_START_BALANCE - 100 + 290);
   });
 
+  test("terminal continuation response gains afterbet mirrors (instant in-game deduction)", async () => {
+    const adapter = createThunderkickAdapter();
+    const legs = ["opener", "continue-1", "continue-2", "continue-3", "terminal"].map((n) =>
+      loadPair(`vanilla-chain/${n}`),
+    );
+    const queue = legs.map((l) => l.res);
+    const stores = createMemoryStores();
+    const auth = new AuthService(stores.authStore, stores.passwords, stores.ledger);
+    const user = (await auth.byId(DEMO_USER_ID))!;
+    const gateway = new Gateway({
+      ledger: stores.ledger,
+      roundLog: stores.roundLog,
+      engine: createEngine(createMemoryProgressionStore()),
+      hub: createNullHub(),
+      transportOverride: async (_req: UpstreamRequest) => queue.shift()!,
+    });
+
+    let terminalBody: any = null;
+    for (const leg of legs) {
+      const match = adapter.match(leg.req)!;
+      const out = await gateway.handle(leg.req, adapter, match, user.id);
+      if (out.round?.terminal) {
+        terminalBody = JSON.parse(new TextDecoder().decode(out.body));
+      }
+    }
+    // Upstream omits every afterbet mirror on terminal continuations; the
+    // gateway invents them from the settled integers so the game meter can
+    // deduct the stake at response and count the win at animation end.
+    const svc = terminalBody.serviceresponses[0];
+    expect(svc.totalbalance.amount).toBe(5001.9);
+    expect(typeof svc.totalbalance.amount).toBe("number");
+    expect(svc.totalbalanceafterbet).toEqual({ amount: 4999, currency: "EUR" });
+    expect(svc.updatedaccounts[0].balance).toBe(5001.9);
+    expect(svc.updatedaccountsafterbet[0].balance).toBe(4999);
+    expect(typeof svc.updatedaccountsafterbet[0].balance).toBe("number");
+    // Payout and identity data pass through untouched.
+    const upstreamSvc = decode(legs[legs.length - 1]!.res).serviceresponses[0];
+    expect(svc.replayid).toBe(upstreamSvc.replayid);
+    expect(svc.gameresponses).toEqual(upstreamSvc.gameresponses);
+  });
+
   test("pink win/loss: data.bet stake, sue.twa win, no gameresponse classname", () => {
     const adapter = createThunderkickAdapter();
     const lossPair = loadPair("pink-loss");

@@ -9,11 +9,15 @@
 
 import { describe, expect, it } from "bun:test";
 import {
-  parseDecimalToMinor,
+  field,
+  firstOf,
   formatMinor,
   minorToDecimal,
+  numField,
+  parseDecimalToMinor,
   registry,
   stableStringify,
+  strField,
 } from "@rgs/shared";
 import type { CapturedRequest, GatewayContext, UpstreamResponse } from "@rgs/shared";
 
@@ -216,12 +220,180 @@ describe("thunderkick adapter", () => {
     // what the game actually reads.
     expect(patches.every((p) => Number(p.value) === 500_100 || Number(p.value) === 499_900)).toBe(true);
 
-    const applied = adapter.applyPatches(decoded, patches) as Record<string, any>;
-    const svc = applied["serviceresponses"][0];
-    expect(svc.totalbalance.amount).toBe("5001.00");
-    expect(svc.updatedaccounts[0].balance).toBe("5001.00");
-    // balance − win: what the wallet holds before this round's win is credited.
-    expect(svc.totalbalanceafterbet.amount).toBe("4999.00"); // 5001.00 − 2.00 win
+    const applied = adapter.applyPatches(decoded, patches);
+    const svc = firstOf(applied, "serviceresponses");
+    if (!svc) throw new Error("expected serviceresponses[0]");
+    // Wire type matches the provider: JSON numbers, never strings. A string
+    // here crashes the game's cash-field formatter and leaves the spin button
+    // dead after the first settled round (seen live in Esqueleto Explosivo).
+    // `numField` returns null for non-numbers, so these fail on strings too.
+    expect(numField(field(svc, "totalbalance"), "amount")).toBe(5001);
+    expect(numField(field(svc, "totalbalanceafterbet"), "amount")).toBe(4999);
+    expect(numField(firstOf(svc, "updatedaccounts"), "balance")).toBe(5001);
+  });
+
+  it("invents missing afterbet mirrors on game-over responses so the meter deducts instantly", () => {
+    // Terminal continuations omit every afterbet mirror upstream: without
+    // invention the game holds its stale pre-spin balance through the whole
+    // celebration — no instant bet deduction on multi-leg wins.
+    const payload = {
+      classname: "tk.ServerResponse",
+      serviceresponses: [
+        {
+          classname: "tk.gs.rs.ContinueGameRoundResponse",
+          requesttype: "gs.continuegameround",
+          gameover: true,
+          replayid: "r-1",
+          gameresponses: [
+            { classname: "tk.g.slots.vanilla.rs.SpinResponse", state: { totalwinamount: 2.9 } },
+          ],
+          totalbalance: { amount: 9999, currency: "EUR" },
+          updatedaccounts: [
+            {
+              classname: "tk.d.finance.Account",
+              id: "FPA-1",
+              type: "FREE",
+              balance: 9999,
+              currencyiso: "EUR",
+              locked: false,
+              priority: 0,
+            },
+          ],
+        },
+      ],
+    };
+    const round = adapter.parseRound(
+      request(),
+      response({
+        classname: "tk.ServerResponse",
+        serviceresponses: [
+          {
+            classname: "tk.gs.rs.NewGameRoundResponse",
+            requesttype: "gs.newgameround",
+            gameroundid: "g-invent",
+            gameover: true,
+            gameresponses: [
+              {
+                classname: "tk.g.slots.vanilla.rs.SpinResponse",
+                state: { totalwinamount: 2, bets: [{ value: { amount: 1 } }] },
+              },
+            ],
+          },
+        ],
+      }),
+      ctx,
+    )!;
+    expect(round.terminal).toBe(true);
+    expect(round.winMinor).toBe(200);
+
+    const applied = adapter.applyPatches(
+      JSON.parse(JSON.stringify(payload)),
+      adapter.rewrite(round, 500_100),
+    );
+    const svc = firstOf(applied, "serviceresponses");
+    if (!svc) throw new Error("expected serviceresponses[0]");
+    // Invented mirrors carry balance − win as JSON numbers (never strings —
+    // see the cash-field crash note above).
+    expect(numField(field(svc, "totalbalance"), "amount")).toBe(5001);
+    const afterbet = field(svc, "totalbalanceafterbet");
+    expect(numField(afterbet, "amount")).toBe(4999);
+    expect(strField(afterbet, "currency")).toBe("EUR");
+    expect(numField(firstOf(svc, "updatedaccountsafterbet"), "balance")).toBe(4999);
+    // The invented account entry mirrors its sibling apart from the balance.
+    expect(field(svc, "updatedaccountsafterbet")).toEqual([
+      {
+        classname: "tk.d.finance.Account",
+        id: "FPA-1",
+        type: "FREE",
+        balance: 4999,
+        currencyiso: "EUR",
+        locked: false,
+        priority: 0,
+      },
+    ]);
+    // Identity and payout data untouched: ids, replay, and the spin payload.
+    expect(strField(svc, "replayid")).toBe("r-1");
+    expect(firstOf(svc, "gameresponses")).toEqual({
+      classname: "tk.g.slots.vanilla.rs.SpinResponse",
+      state: { totalwinamount: 2.9 },
+    });
+  });
+
+  it("anchors invented currency to the sibling total (currencyiso, then EUR)", () => {
+    const round = adapter.parseRound(
+      request(),
+      response({
+        classname: "tk.ServerResponse",
+        serviceresponses: [
+          {
+            classname: "tk.gs.rs.NewGameRoundResponse",
+            requesttype: "gs.newgameround",
+            gameroundid: "g-cur",
+            gameover: true,
+            gameresponses: [
+              { classname: "tk.g.slots.vanilla.rs.SpinResponse", state: { totalwinamount: 2 } },
+            ],
+          },
+        ],
+      }),
+      ctx,
+    )!;
+    const patches = adapter.rewrite(round, 500_100);
+    const body = (total: Record<string, unknown>) => ({
+      classname: "tk.ServerResponse",
+      serviceresponses: [{ gameover: true, totalbalance: total }],
+    });
+    const invented = (total: Record<string, unknown>) =>
+      field(firstOf(adapter.applyPatches(body(total), patches), "serviceresponses"), "totalbalanceafterbet");
+    expect(strField(invented({ amount: 1, currency: "EUR" }), "currency")).toBe("EUR");
+    expect(strField(invented({ amount: 1, currencyiso: "USD" }), "currency")).toBe("USD");
+    expect(strField(invented({ amount: 1 }), "currency")).toBe("EUR");
+  });
+
+  it("leaves mirrorless mid-chain legs verbatim (no invention before game over)", () => {
+    const payload = {
+      classname: "tk.ServerResponse",
+      serviceresponses: [
+        {
+          classname: "tk.gs.rs.ContinueGameRoundResponse",
+          requesttype: "gs.continuegameround",
+          gameover: false,
+          gameresponses: [
+            { classname: "tk.g.slots.vanilla.rs.SpinResponse", state: { totalwinamount: 1 } },
+          ],
+        },
+      ],
+    };
+    const round = adapter.parseRound(request(), response(payload), ctx)!;
+    expect(round.terminal).toBe(false);
+    const applied = adapter.applyPatches(
+      JSON.parse(JSON.stringify(payload)),
+      adapter.rewrite(round, 500_000),
+    );
+    expect(applied).toEqual(payload);
+  });
+
+  it("does not invent afterbet mirrors without a sibling total to anchor them", () => {
+    const payload = {
+      classname: "tk.ServerResponse",
+      serviceresponses: [
+        {
+          classname: "tk.gs.rs.ContinueGameRoundResponse",
+          requesttype: "gs.continuegameround",
+          gameover: true,
+          replayid: "r-2",
+          gameresponses: [
+            { classname: "tk.g.slots.vanilla.rs.SpinResponse", state: { totalwinamount: 2 } },
+          ],
+        },
+      ],
+    };
+    const round = adapter.parseRound(request(), response(payload), ctx)!;
+    const applied = adapter.applyPatches(
+      JSON.parse(JSON.stringify(payload)),
+      adapter.rewrite(round, 500_100),
+    );
+    expect(applied).toEqual(payload);
   });
 
   it("serializes deterministically so anchors are stable across instances", () => {
